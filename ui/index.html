@@ -66,6 +66,16 @@ button{background:none;border:0;cursor:pointer}
 .crumb{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:15px;color:var(--mut)}
 .crumb button{color:var(--spruce);padding:2px 6px;border-radius:6px}
 .crumb button:hover{background:var(--soft)}
+.shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:14px;max-width:1200px}
+.bk{display:flex;flex-direction:column;align-items:center;gap:8px;padding:8px;border-radius:12px;text-align:center}
+.bk:hover{background:var(--soft)}
+.bk .cov{width:96px;aspect-ratio:2/3;border-radius:4px 8px 8px 4px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.25);position:relative;display:flex;flex-direction:column;justify-content:space-between;padding:10px 8px;color:#fff;text-align:left}
+.bk .cov img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.bk .cov::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:rgba(0,0,0,.18)}
+.bk .cov b{font-size:13px;line-height:1.2;overflow:hidden;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical}
+.bk .cov small{font-size:10px;opacity:.85;letter-spacing:.04em}
+.bk span{font-size:14px;line-height:1.25;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.icons>p,.shelf>p{grid-column:1/-1;color:var(--mut);margin:0}
 .card{border:1px solid var(--line);border-radius:10px;padding:12px 14px;text-align:left;background:var(--bg)}
 .card:hover{border-color:var(--spruce)}
 .card b{display:block;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -116,7 +126,7 @@ button{background:none;border:0;cursor:pointer}
   <h1>Lean Browser</h1>
   <p>Type in the bar above to search or open a site.</p>
   <h2>Bookmarks</h2><div class="crumb" id="crumb" hidden></div><div class="icons" id="startBm"></div>
-  <h2>Books</h2><div class="grid" id="startBooks"></div>
+  <h2>Books</h2><div class="shelf" id="startBooks"></div>
 </div>
 
 <aside class="panel" id="panel">
@@ -144,6 +154,8 @@ button{background:none;border:0;cursor:pointer}
 
 <div class="status"><span id="stLeft"></span><span id="stRight"></span></div>
 
+<script src="vendor/jszip.min.js"></script>
+<script src="vendor/epub.min.js"></script>
 <script src="vendor/bm-sync.js"></script>
 <script src="bookmarks.js"></script>
 <script>
@@ -237,7 +249,7 @@ function render(){
   $('start').hidden=!!a;
   const asleep=S.tabs.filter(t=>t.asleep).length;
   $('stLeft').textContent=`${S.tabs.length} tab${S.tabs.length===1?'':'s'}, ${asleep} asleep. Ads and trackers blocked.`;
-  $('stRight').innerHTML=(settings.claude?'<span class="claudeon">Claude connection on</span>  ':'')+'v1.3';
+  $('stRight').innerHTML=(settings.claude?'<span class="claudeon">Claude connection on</span>  ':'')+'v1.4';
   renderStart();if(panelOpen)renderPanel();
 }
 
@@ -289,7 +301,8 @@ function renderStart(){
   $('crumb').hidden=f.id==='1';
   $('crumb').innerHTML=f.id==='1'?'':`<button data-folder="${esc(f.parent&&f.parent!=='0'?f.parent:'1')}">&larr; Back</button><b>${esc(f.title)}</b>`;
   $('startBm').innerHTML=items.map(tile).join('')||'<p>Press the star on any page to add it here.</p>';
-  $('startBooks').innerHTML=S.books.map((b,i)=>`<button class="card" data-book="${i}"><b>${esc(b.title)}</b><small>${esc(b.path.split(/[\\/]/).pop())}</small></button>`).join('')||'<p>Open an EPUB or PDF from the menu.</p>';
+  $('startBooks').innerHTML=S.books.map((b,i)=>`<button class="bk" data-book="${i}" title="${esc(b.title)}"><div class="cov" style="background:${tileCol(b.path)}">${b.cover?`<img alt="" src="${esc(b.cover)}">`:`<b>${esc(b.title)}</b><small>${b.kind.toUpperCase()}</small>`}</div><span>${esc(b.title)}</span></button>`).join('')||'<p>Open an EPUB or PDF from the menu.</p>';
+  S.books.forEach(b=>{if(b.kind==='epub'&&b.cover===undefined)makeCover(b)});
 }
 
 function renderPanel(){
@@ -313,6 +326,26 @@ function renderPanel(){
 }
 
 function status(msg){$('stLeft').textContent=msg}
+
+// Reads an EPUB's own cover picture and its proper title, and keeps a small copy of the cover.
+const covering=new Set();
+async function makeCover(b){
+  if(covering.has(b.path))return;covering.add(b.path);
+  let book;
+  try{
+    const buf=await invoke('read_book',{path:b.path});
+    book=ePub(buf);
+    const meta=await book.loaded.metadata;if(meta&&meta.title)b.title=meta.title;
+    const url=await book.coverUrl();
+    if(!url){b.cover=null;return}
+    const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=url});
+    const c=document.createElement('canvas');c.width=192;c.height=288;
+    const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);const r=Math.max(c.width/img.width,c.height/img.height);
+    x.drawImage(img,(c.width-img.width*r)/2,(c.height-img.height*r)/2,img.width*r,img.height*r);
+    b.cover=c.toDataURL('image/jpeg',.82);
+  }catch(e){b.cover=null}
+  finally{try{book&&book.destroy()}catch{}persist();renderStart()}
+}
 
 async function openBook(b){
   const ex=S.tabs.find(t=>t.path===b.path);
