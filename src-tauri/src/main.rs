@@ -36,6 +36,21 @@ struct Ui {
     active: Option<String>,
     settings: Settings,
     args: String,
+    // A PDF or EPUB that Windows asked us to open when the app started.
+    launch: Option<String>,
+}
+
+/// The first PDF or EPUB on a command line (how File Explorer hands us a file).
+fn doc_arg(argv: &[String]) -> Option<String> {
+    argv.iter().skip(1).find(|a| {
+        let l = a.to_lowercase();
+        (l.ends_with(".pdf") || l.ends_with(".epub")) && std::path::Path::new(a.as_str()).is_file()
+    }).cloned()
+}
+
+#[tauri::command]
+fn launch_file(state: tauri::State<'_, Mutex<Ui>>) -> Option<String> {
+    state.lock().unwrap().launch.take()
 }
 
 fn cfg_path(app: &AppHandle, name: &str) -> PathBuf {
@@ -477,17 +492,27 @@ fn read_book(path: String) -> Result<tauri::ipc::Response, String> {
 
 fn main() {
     tauri::Builder::default()
+        // Opening a file or the shortcut again goes to the window that is already open.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            if let Some(p) = doc_arg(&argv) {
+                let _ = app.emit_to("chrome", "open-file", p);
+            }
+            if let Some(w) = app.get_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             open_tab, show_tab, close_tab, go, nav, set_zoom, set_panel, load_state, save_state,
             get_settings, set_settings, restart, pick_book, file_url, read_book,
-            chrome_bookmarks, pick_bookmarks_file, merger_post
+            chrome_bookmarks, pick_bookmarks_file, merger_post, launch_file
         ])
         .setup(|app| {
             let handle = app.handle().clone();
             let settings = load_settings(&handle);
             let args = browser_args(&settings);
-            app.manage(Mutex::new(Ui { panel_open: false, active: None, settings, args: args.clone() }));
+            app.manage(Mutex::new(Ui { panel_open: false, active: None, settings, args: args.clone(), launch: doc_arg(&std::env::args().collect::<Vec<_>>()) }));
             let win = WindowBuilder::new(app, "main")
                 .title("Lean Browser")
                 .inner_size(1280.0, 820.0)

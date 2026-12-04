@@ -264,7 +264,8 @@ function render(){
   $('url').value=a?(a.kind==='epub'?a.title:(a.url==='about:blank'?'':a.url)):'';
   $('lock').textContent=a&&a.url.startsWith('https:')?'Secure':(a&&a.kind==='epub'?'Book':'');
   ['backBtn','fwdBtn','reloadBtn','starBtn','zIn','zOut','zVal'].forEach(id=>$(id).disabled=!a);
-  $('starBtn').classList.toggle('on',!!a&&!!BM.findUrl(a.url));
+  $('starBtn').classList.toggle('on',!!a&&(isDoc(a)?S.books.some(b=>b.path===a.path):!!BM.findUrl(a.url)));
+  $('starBtn').title=isDoc(a)?'Keep on the Books shelf':'Bookmark this page';
   $('zVal').textContent=(a?(S.zoom[host(a.url)]||100):100)+'%';
   $('claudeBtn').classList.toggle('on',settings.claude);
   applyTheme();
@@ -488,6 +489,17 @@ async function openBook(b){
   newTab(u,{kind:'pdf',path:b.path,title:b.title,group:rg.id});
 }
 
+// A PDF or EPUB opened from File Explorer: a tab in the current group. The star puts it on the Books shelf.
+async function openFile(path){
+  const ex=S.tabs.find(t=>t.path===path);if(ex)return activate(ex.label);
+  const kind=path.toLowerCase().endsWith('.epub')?'epub':'pdf';
+  const title=path.split(/[\\/]/).pop().replace(/\.(epub|pdf)$/i,'');
+  const group=act()?act().group:curGroup();
+  if(kind==='epub')return newTab('about:blank',{kind,path,title,group});
+  newTab(await invoke('file_url',{path}),{kind,path,title,group});
+}
+const isDoc=t=>t&&(t.kind==='pdf'||t.kind==='epub');
+
 function setZoom(z){const a=act();if(!a)return;const h=host(a.url);if(z===100)delete S.zoom[h];else S.zoom[h]=z;invoke('set_zoom',{label:a.label,zoom:z/100});render();persist()}
 const curZoom=()=>{const a=act();return a?(S.zoom[host(a.url)]||100):100};
 
@@ -541,7 +553,8 @@ $('reloadBtn').onclick=()=>S.active&&invoke('nav',{label:S.active,action:'reload
 $('zIn').onclick=()=>setZoom(ZS.find(z=>z>curZoom())||curZoom());
 $('zOut').onclick=()=>setZoom([...ZS].reverse().find(z=>z<curZoom())||curZoom());
 $('zVal').onclick=()=>setZoom(100);
-$('starBtn').onclick=()=>{const a=act();if(!a)return;const b=BM.findUrl(a.url);if(b)BM.remove(b.id);else{BM.setSilent(true);const n=BM.add(a.title,a.url,[],'bar');BM.setSilent(false);S.bmGroup[n.id]=a.group;BM.onChange()}};
+$('starBtn').onclick=()=>{const a=act();if(!a)return;
+  if(isDoc(a)){const i=S.books.findIndex(b=>b.path===a.path);if(i>=0)S.books.splice(i,1);else S.books.unshift({path:a.path,title:a.title,kind:a.kind});render();persist();return}const b=BM.findUrl(a.url);if(b)BM.remove(b.id);else{BM.setSilent(true);const n=BM.add(a.title,a.url,[],'bar');BM.setSilent(false);S.bmGroup[n.id]=a.group;BM.onChange()}};
 $('claudeBtn').onclick=()=>{
   if(!settings.claude){setPanel(true);$('swClaude').scrollIntoView();status('Switch on "Let Claude use a tab" first.');return}
   let cg=S.groups.find(g=>g.name==='Claude');
@@ -611,6 +624,7 @@ $('swMerger').onclick=()=>{settings.merger=!settings.merger;saveSettings();if(se
 $('mergerDash').onclick=()=>{setPanel(false);const ex=S.tabs.find(q=>q.url.startsWith('http://127.0.0.1:47615'));ex?activate(ex.label):newTab('http://127.0.0.1:47615/')};
 listen('tab-title',({payload:[label,title]})=>{const t=tab(label);if(t&&title&&t.kind!=='epub'){t.title=title;render();persist()}});
 listen('tab-url',({payload:[label,url,state]})=>{const t=tab(label);if(!t)return;t.loading=state==='loading';if(t.kind!=='epub'&&url&&!url.startsWith('tauri:')&&!url.startsWith('http://tauri.localhost')){t.url=url}render();if(state==='done')persist()});
+listen('open-file',({payload})=>openFile(payload));
 listen('new-tab',({payload:[from,url]})=>{const f=tab(from);newTab(url,{group:f?f.group:undefined})});
 
 (async()=>{
@@ -620,6 +634,7 @@ listen('new-tab',({payload:[from,url]})=>{const f=tab(from);newTab(url,{group:f?
   S.tabs.forEach(t=>{t.asleep=true;t.loading=false});
   if(settings.merger)mergerCycle();
   if(S.active&&tab(S.active))await activate(S.active);else{S.active=null;render()}
+  const f=await invoke('launch_file');if(f)openFile(f);
 })();
 }
 </script>
