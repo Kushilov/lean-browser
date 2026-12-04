@@ -79,6 +79,9 @@ button{background:none;border:0;cursor:pointer}
 .panel select{border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:2px 6px}
 .restart{display:none;margin:8px;padding:6px 12px;border-radius:8px;background:var(--spruce);color:#fff}
 .restart.show{display:inline-block}
+.find{width:100%;border:1px solid var(--line);border-radius:7px;background:var(--bg);padding:5px 8px;margin:0 0 6px;outline:none;user-select:text}
+.find:focus{border-color:var(--spruce)}
+.fold{font-size:12px;color:var(--mut);padding:8px 8px 2px}
 .empty{color:var(--mut);font-size:14px;padding:4px 8px}
 </style>
 </head>
@@ -91,6 +94,7 @@ button{background:none;border:0;cursor:pointer}
   <div class="addr"><span class="lock" id="lock"></span><input id="url" placeholder="Search or type a web address" spellcheck="false"></div>
   <div class="zoom"><button class="ib" id="zOut" title="Zoom out"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button><button class="zv" id="zVal" title="Reset zoom">100%</button><button class="ib" id="zIn" title="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button></div>
   <button class="ib" id="starBtn" title="Bookmark this page"><svg viewBox="0 0 24 24"><path d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1 6.2L12 17.4 6.5 20.3l1-6.2L3 9.7l6.2-.9z"/></svg></button>
+  <button class="ib" id="themeBtn" title="Switch light or dark"><svg viewBox="0 0 24 24" id="themeIco"></svg></button>
   <button class="ib" id="claudeBtn" title="Open a tab for Claude"><svg viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/></svg></button>
 </div>
 <div class="tabs" id="tabs"></div>
@@ -103,13 +107,18 @@ button{background:none;border:0;cursor:pointer}
 </div>
 
 <aside class="panel" id="panel">
-  <h3>Bookmarks</h3><div id="pBm"></div>
+  <h3>Bookmarks</h3>
+  <input id="bmFind" class="find" placeholder="Find a bookmark" spellcheck="false">
+  <div id="pBm"></div>
+  <button class="link" id="impChrome">Import bookmarks from Chrome</button>
+  <button class="link" id="impFile">Import from a bookmarks file</button>
   <h3>Tab groups</h3><div id="pGroups"></div>
   <div class="row" id="moveRow"><span>Move this tab to</span><select id="moveSel"></select></div>
   <button class="link" id="addGroup">+ New group</button>
   <h3>Books</h3><div id="pBooks"></div>
   <button class="link" id="openBook">+ Open a book (EPUB or PDF)</button>
   <h3>Settings</h3>
+  <div class="row"><span>Appearance</span><select id="themeSel"><option value="auto">Match Windows</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
   <button class="sw" id="swTnr">Show websites in Times New Roman<i></i></button>
   <button class="sw" id="swClaude">Let Claude use a tab<i></i></button>
   <p class="note">While this is on, programs on this computer can control the Claude tab. Turn it off when Claude is not working for you.</p>
@@ -127,7 +136,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const COLS=['spruce','terra','dusk','ochre','olive','walnut','heather'];
 const ZS=[50,67,75,80,90,100,110,125,150,175,200];
 let S={groups:[{id:1,name:'Work',col:'spruce',open:true},{id:2,name:'Personal',col:'dusk',open:true}],tabs:[],active:null,bookmarks:[],zoom:{},books:[],next:1};
-let settings={tnr:true,claude:false,sleep_minutes:5},saved=null;
+let settings={tnr:true,claude:false,sleep_minutes:5,theme:'auto'},saved=null,bmQuery='';
 const opened=new Set();
 let panelOpen=false,renaming=null;
 
@@ -206,21 +215,27 @@ function render(){
   $('starBtn').classList.toggle('on',!!a&&S.bookmarks.some(b=>b.url===a.url));
   $('zVal').textContent=(a?(S.zoom[host(a.url)]||100):100)+'%';
   $('claudeBtn').classList.toggle('on',settings.claude);
+  applyTheme();
   $('start').hidden=!!a;
   const asleep=S.tabs.filter(t=>t.asleep).length;
   $('stLeft').textContent=`${S.tabs.length} tab${S.tabs.length===1?'':'s'}, ${asleep} asleep. Ads and trackers blocked.`;
-  $('stRight').innerHTML=(settings.claude?'<span class="claudeon">Claude connection on</span>  ':'')+'v1.0';
+  $('stRight').innerHTML=(settings.claude?'<span class="claudeon">Claude connection on</span>  ':'')+'v1.1';
   renderStart();if(panelOpen)renderPanel();
 }
 
 function renderStart(){
-  $('startBm').innerHTML=S.bookmarks.map(b=>`<button class="card" data-open="${esc(b.url)}"><b>${esc(b.title)}</b><small>${esc(host(b.url))}</small></button>`).join('')||'<p>Press the star on any page to add it here.</p>';
+  $('startBm').innerHTML=S.bookmarks.filter(b=>!b.folder||b.folder==='Bookmarks bar'||!S.bookmarks.some(x=>x.folder==='Bookmarks bar')).slice(0,24).map(b=>`<button class="card" data-open="${esc(b.url)}"><b>${esc(b.title)}</b><small>${esc(host(b.url))}</small></button>`).join('')||'<p>Press the star on any page to add it here.</p>';
   $('startBooks').innerHTML=S.books.map((b,i)=>`<button class="card" data-book="${i}"><b>${esc(b.title)}</b><small>${esc(b.path.split(/[\\/]/).pop())}</small></button>`).join('')||'<p>Open an EPUB or PDF from the menu.</p>';
 }
 
 function renderPanel(){
   const a=act();
-  $('pBm').innerHTML=S.bookmarks.map((b,i)=>`<div class="row" data-open="${esc(b.url)}"><span>${esc(b.title)}</span><small>${esc(host(b.url))}</small><button class="del" data-delbm="${i}" title="Remove">&times;</button></div>`).join('')||'<p class="empty">No bookmarks yet.</p>';
+  const q=bmQuery.toLowerCase();let lastF=null;
+  const list=S.bookmarks.map((b,i)=>({b,i})).filter(({b})=>!q||(b.title+' '+b.url+' '+(b.folder||'')).toLowerCase().includes(q));
+  $('pBm').innerHTML=list.slice(0,300).map(({b,i})=>{const f=b.folder||'';const head=f!==lastF&&f?`<div class="fold">${esc(f)}</div>`:'';lastF=f;
+    return head+`<div class="row" data-open="${esc(b.url)}"><span>${esc(b.title)}</span><small>${esc(host(b.url))}</small><button class="del" data-delbm="${i}" title="Remove">&times;</button></div>`}).join('')
+    +(list.length>300?`<p class="empty">${list.length-300} more. Type above to find them.</p>`:'')
+    ||(q?'<p class="empty">No match.</p>':'<p class="empty">No bookmarks yet.</p>');
   $('pGroups').innerHTML=S.groups.map(g=>`<div class="row" data-pg="${g.id}"><i class="dot" style="--c:var(--${g.col})"></i><span>${esc(g.name)}</span><small>${S.tabs.filter(t=>t.group===g.id).length} tabs</small>${S.groups.length>1?`<button class="del" data-delg="${g.id}" title="Remove group (tabs move to the first group)">&times;</button>`:''}</div>`).join('');
   $('moveRow').hidden=!a;
   $('moveSel').innerHTML=S.groups.map(g=>`<option value="${g.id}" ${a&&a.group===g.id?'selected':''}>${esc(g.name)}</option>`).join('');
@@ -228,6 +243,7 @@ function renderPanel(){
   $('swTnr').classList.toggle('on',settings.tnr);
   $('swClaude').classList.toggle('on',settings.claude);
   $('sleepSel').value=String(settings.sleep_minutes);
+  $('themeSel').value=settings.theme||'auto';
 }
 
 function status(msg){$('stLeft').textContent=msg}
@@ -311,6 +327,33 @@ $('swClaude').onclick=()=>{settings.claude=!settings.claude;saveSettings()};
 $('sleepSel').onchange=e=>{settings.sleep_minutes=+e.target.value;saveSettings()};
 $('restartBtn').onclick=async()=>{await invoke('save_state',{json:JSON.stringify(S)});invoke('restart')};
 
+const isDark=()=>settings.theme==='dark'||(settings.theme!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);
+function applyTheme(){
+  document.documentElement.style.colorScheme=settings.theme==='auto'?'light dark':settings.theme;
+  $('themeIco').innerHTML=isDark()?'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>':'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>';
+  $('themeBtn').title=isDark()?'Switch to light':'Switch to dark';
+}
+$('themeBtn').onclick=()=>{settings.theme=isDark()?'light':'dark';saveSettings()};
+$('themeSel').onchange=e=>{settings.theme=e.target.value;saveSettings()};
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(settings.theme==='auto')applyTheme()});
+$('bmFind').addEventListener('input',e=>{bmQuery=e.target.value;renderPanel()});
+function addBookmarks(list,source){
+  const have=new Set(S.bookmarks.map(b=>b.url));let n=0;
+  list.forEach(b=>{if(b.url&&/^https?:/i.test(b.url)&&!have.has(b.url)){have.add(b.url);S.bookmarks.push({title:b.title||host(b.url),url:b.url,folder:b.folder||''});n++}});
+  persist();render();status(n?`${n} bookmarks imported from ${source}.`:`Nothing new to import from ${source}.`);
+}
+$('impChrome').onclick=async()=>{
+  try{addBookmarks(await invoke('chrome_bookmarks'),'Chrome')}
+  catch(e){status(String(e)+'. Try "Import from a bookmarks file" instead.')}
+};
+$('impFile').onclick=async()=>{
+  const html=await invoke('pick_bookmarks_file');if(!html)return;
+  const doc=new DOMParser().parseFromString(html,'text/html');const out=[];
+  doc.querySelectorAll('a[href]').forEach(a=>{const path=[];let el=a.closest('dl');
+    while(el){const h=el.previousElementSibling;if(h&&h.tagName==='H3')path.unshift(h.textContent.trim());el=el.parentElement&&el.parentElement.closest('dl')}
+    out.push({title:a.textContent.trim(),url:a.getAttribute('href'),folder:path.filter(f=>!/^(bookmarks bar|bookmarks toolbar|favourites bar|favorites bar|other bookmarks)$/i.test(f)).join(' / ')})});
+  addBookmarks(out,'the file');
+};
 listen('tab-title',({payload:[label,title]})=>{const t=tab(label);if(t&&title&&t.kind!=='epub'){t.title=title;render();persist()}});
 listen('tab-url',({payload:[label,url,state]})=>{const t=tab(label);if(!t)return;t.loading=state==='loading';if(t.kind!=='epub'&&url&&!url.startsWith('tauri:')&&!url.startsWith('http://tauri.localhost')){t.url=url}render();if(state==='done')persist()});
 listen('new-tab',({payload:[from,url]})=>{const f=tab(from);newTab(url,{group:f?f.group:undefined})});

@@ -5,7 +5,9 @@ A small personal browser for Windows. It uses the WebView2 engine that is alread
 ## What it does
 
 - Tabs in colour-coded groups. Click a group name to fold it; double-click or right-click it to rename.
-- Bookmarks (the star), shown on the start page and in the side menu.
+- Bookmarks (the star), shown on the start page and in the side menu, with a search box. Import them from Chrome in one click, or from a bookmarks file exported by any browser.
+- Light and dark: the sun or moon button in the top bar, or Settings > Appearance to match Windows.
+- Offers to save passwords and form details when you sign in. WebView2 keeps them encrypted with your Windows account, like Edge does.
 - Tabs you have not looked at for a few minutes go to sleep and use no memory. They wake when clicked.
 - Hidden tabs are asked to hand memory back to Windows.
 - Ads and trackers are blocked (Edge's strict tracker list plus a list of the main ad networks), and common ad slots, cookie banners and sign-up pop-ups are hidden.

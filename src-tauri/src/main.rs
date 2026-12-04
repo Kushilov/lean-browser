@@ -22,10 +22,11 @@ struct Settings {
     tnr: bool,
     claude: bool,
     sleep_minutes: u32,
+    theme: String, // "auto", "light" or "dark"
 }
 impl Default for Settings {
     fn default() -> Self {
-        Settings { tnr: true, claude: false, sleep_minutes: 5 }
+        Settings { tnr: true, claude: false, sleep_minutes: 5, theme: "auto".into() }
     }
 }
 
@@ -102,6 +103,14 @@ fn tune_webview(wv: &tauri::Webview, active: bool, block_ads: bool) {
         if !block_ads {
             return;
         }
+        // Let WebView2 offer to save passwords and form details. It keeps them
+        // encrypted with the Windows account, the same way Edge does.
+        if let Ok(settings) = core.Settings() {
+            if let Ok(s4) = settings.cast::<ICoreWebView2Settings4>() {
+                let _ = s4.SetIsPasswordAutosaveEnabled(true);
+                let _ = s4.SetIsGeneralAutofillEnabled(true);
+            }
+        }
         // Edge's own strict tracker list blocks most advertising networks.
         if let Ok(c13) = core.cast::<ICoreWebView2_13>() {
             if let Ok(profile) = c13.Profile() {
@@ -136,6 +145,33 @@ fn tune_webview(wv: &tauri::Webview, active: bool, block_ads: bool) {
         );
     });
 }
+// Light or dark for everything: the browser's own screens, the book reader
+// and every website that offers a dark version.
+#[cfg(windows)]
+fn apply_theme(app: &AppHandle, theme: &str) {
+    let win_theme = match theme { "light" => Some(tauri::Theme::Light), "dark" => Some(tauri::Theme::Dark), _ => None };
+    if let Some(w) = app.get_window("main") {
+        let _ = w.set_theme(win_theme);
+    }
+    let Some(chrome) = app.get_webview("chrome") else { return };
+    let theme = theme.to_string();
+    let _ = chrome.with_webview(move |pw| unsafe {
+        use webview2_com::Microsoft::Web::WebView2::Win32::*;
+        use windows::core::Interface;
+        let Ok(core) = pw.controller().CoreWebView2() else { return };
+        let Ok(c13) = core.cast::<ICoreWebView2_13>() else { return };
+        let Ok(profile) = c13.Profile() else { return };
+        let scheme = match theme.as_str() {
+            "light" => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT,
+            "dark" => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK,
+            _ => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_AUTO,
+        };
+        let _ = profile.SetPreferredColorScheme(scheme);
+    });
+}
+#[cfg(not(windows))]
+fn apply_theme(_app: &AppHandle, _theme: &str) {}
+
 #[cfg(not(windows))]
 fn tune_webview(_wv: &tauri::Webview, _active: bool, _block_ads: bool) {}
 
@@ -300,7 +336,12 @@ fn set_settings(app: AppHandle, settings: Settings) -> Result<bool, String> {
     let ui = app.state::<Mutex<Ui>>();
     let mut ui = ui.lock().unwrap();
     let restart = browser_args(&settings) != ui.args || settings.tnr != ui.settings.tnr;
+    let theme_changed = settings.theme != ui.settings.theme;
     ui.settings = settings.clone();
+    drop(ui);
+    if theme_changed {
+        apply_theme(&app, &settings.theme);
+    }
     fs::write(cfg_path(&app, "settings.json"), serde_json::to_string_pretty(&settings).unwrap())
         .map_err(|e| e.to_string())?;
     Ok(restart)
@@ -327,6 +368,75 @@ fn file_url(path: String) -> Result<String, String> {
     url::Url::from_file_path(&path).map(|u| u.to_string()).map_err(|_| "bad path".into())
 }
 
+#[derive(Serialize)]
+struct Bookmark {
+    title: String,
+    url: String,
+    folder: String,
+}
+
+fn walk_chrome(node: &serde_json::Value, folder: &str, out: &mut Vec<Bookmark>) {
+    match node.get("type").and_then(|t| t.as_str()) {
+        Some("url") => {
+            if let Some(url) = node.get("url").and_then(|u| u.as_str()) {
+                if url.starts_with("http") {
+                    out.push(Bookmark {
+                        title: node.get("name").and_then(|n| n.as_str()).unwrap_or(url).to_string(),
+                        url: url.to_string(),
+                        folder: folder.to_string(),
+                    });
+                }
+            }
+        }
+        Some("folder") => {
+            let name = node.get("name").and_then(|n| n.as_str()).unwrap_or("");
+            let top = ["Bookmarks bar", "Bookmarks", "Other bookmarks", "Mobile bookmarks"].contains(&name);
+            let sub = if top { folder.to_string() } else if folder.is_empty() { name.to_string() } else { format!("{folder} / {name}") };
+            if let Some(children) = node.get("children").and_then(|c| c.as_array()) {
+                for c in children {
+                    walk_chrome(c, &sub, out);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+// Reads Chrome's own bookmark file for every Chrome profile on this computer.
+// Chrome does not need to be closed: the file is plain JSON and is only read.
+#[tauri::command]
+fn chrome_bookmarks() -> Result<Vec<Bookmark>, String> {
+    let base = std::env::var("LOCALAPPDATA").map_err(|_| "Chrome not found")?;
+    let root = PathBuf::from(base).join("Google").join("Chrome").join("User Data");
+    let mut out = Vec::new();
+    let entries = fs::read_dir(&root).map_err(|_| "Chrome is not installed for this Windows account")?;
+    for e in entries.flatten() {
+        let f = e.path().join("Bookmarks");
+        let Ok(text) = fs::read_to_string(&f) else { continue };
+        let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else { continue };
+        if let Some(roots) = json.get("roots").and_then(|r| r.as_object()) {
+            for (_, r) in roots {
+                walk_chrome(r, "", &mut out);
+            }
+        }
+    }
+    if out.is_empty() {
+        return Err("No Chrome bookmarks were found".into());
+    }
+    Ok(out)
+}
+
+// Fallback: a bookmarks file exported from any browser (Netscape HTML format).
+#[tauri::command]
+async fn pick_bookmarks_file(app: AppHandle) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(p) = app.dialog().file().add_filter("Bookmarks file", &["html", "htm"]).blocking_pick_file() else {
+        return Ok(None);
+    };
+    let path = p.into_path().map_err(|e| e.to_string())?;
+    fs::read_to_string(path).map(Some).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn read_book(path: String) -> Result<tauri::ipc::Response, String> {
     if !path.to_lowercase().ends_with(".epub") {
@@ -340,7 +450,8 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             open_tab, show_tab, close_tab, go, nav, set_zoom, set_panel, load_state, save_state,
-            get_settings, set_settings, restart, pick_book, file_url, read_book
+            get_settings, set_settings, restart, pick_book, file_url, read_book,
+            chrome_bookmarks, pick_bookmarks_file
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -359,6 +470,8 @@ fn main() {
                 LogicalPosition::new(0.0, 0.0),
                 size,
             )?;
+            let theme = app.state::<Mutex<Ui>>().lock().unwrap().settings.theme.clone();
+            apply_theme(&handle, &theme);
             let h2 = handle.clone();
             win.on_window_event(move |e| {
                 if let WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } = e {
