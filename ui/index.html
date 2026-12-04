@@ -56,13 +56,40 @@ button{background:none;border:0;cursor:pointer}
 .icons{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;max-width:1200px}
 .ic{display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 6px 10px;border-radius:12px;text-align:center}
 .ic:hover{background:var(--soft)}
-.ic .face{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;background:var(--bar);border:1px solid var(--line);position:relative;overflow:hidden}
+.ic .face{position:relative;width:52px;height:52px;border-radius:14px;display:grid;place-items:center;background:var(--bar);border:1px solid var(--line);position:relative;overflow:hidden}
 .ic .face img{width:30px;height:30px;object-fit:contain}
 .ic .face .let{font-size:24px;font-weight:700;color:#fff;width:100%;height:100%;display:grid;place-items:center}
 .ic .face.fold{background:color-mix(in srgb,var(--ochre) 22%,var(--bg));border-color:color-mix(in srgb,var(--ochre) 45%,var(--line))}
 .ic .face.fold svg{width:28px;height:28px;stroke:var(--ochre);fill:none;stroke-width:1.6}
 .ic .face .n{position:absolute;right:4px;bottom:2px;font-size:11px;color:var(--mut)}
 .ic span{font-size:14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 22px}
+.chip{display:flex;align-items:center;gap:8px;padding:6px 14px;border-radius:18px;border:1px solid var(--line);font-size:15px;background:var(--bg)}
+.chip:hover{border-color:var(--c,var(--spruce))}
+.chip.on{background:color-mix(in srgb,var(--c,var(--spruce)) 18%,var(--bg));border-color:var(--c,var(--spruce));font-weight:700}
+.chip .dot{width:9px;height:9px}
+.chip input{width:120px;border:0;background:none;font:inherit;outline:none}
+.chip.add{color:var(--mut);border-style:dashed}
+.chip .gx{color:var(--mut);margin-left:2px;visibility:hidden}
+.chip:hover .gx{visibility:visible}
+.sechead{display:flex;align-items:center;gap:14px;margin:26px 0 10px;flex-wrap:wrap}
+.sechead h2{margin:0}
+.find.sm{width:220px;margin:0}
+.hint{color:var(--mut);font-size:13px}
+.ic[draggable],.bk[draggable]{cursor:grab}
+.ic .gd{position:absolute;left:5px;top:5px;width:8px;height:8px;border-radius:50%;background:var(--c)}
+.drop-before{box-shadow:inset 3px 0 0 var(--spruce)}
+.drop-into .face,.drop-into .cov{outline:2px solid var(--spruce);outline-offset:2px}
+.chip.drop-into{outline:2px solid var(--c,var(--spruce));outline-offset:2px}
+.grp.drop-into{outline:2px solid var(--c);outline-offset:1px}
+.dragging{opacity:.4}
+.drop-after{box-shadow:inset -3px 0 0 var(--spruce)}
+.ic,.bk{position:relative}
+.tx{position:absolute;right:6px;top:3px;font-size:16px;line-height:1;color:var(--mut);visibility:hidden;padding:2px 4px;border-radius:5px}
+.tx:hover{background:var(--line);color:var(--ink)}
+.ic:hover .tx,.bk:hover .tx{visibility:visible}
+.gplus{color:var(--c);font-size:17px;width:24px;height:24px;border-radius:6px;flex:none;line-height:1}
+.gplus:hover{background:color-mix(in srgb,var(--c) 20%,transparent)}
 .crumb{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:15px;color:var(--mut)}
 .crumb button{color:var(--spruce);padding:2px 6px;border-radius:6px}
 .crumb button:hover{background:var(--soft)}
@@ -110,7 +137,7 @@ button{background:none;border:0;cursor:pointer}
 </head>
 <body>
 <div class="bar">
-  <button class="ib" id="menuBtn" title="Bookmarks, groups, books and settings"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+  <button class="ib" id="menuBtn" title="Settings"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
   <button class="ib" id="backBtn" title="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
   <button class="ib" id="fwdBtn" title="Forward"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
   <button class="ib" id="reloadBtn" title="Reload"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button>
@@ -123,29 +150,24 @@ button{background:none;border:0;cursor:pointer}
 <div class="tabs" id="tabs"></div>
 
 <div class="start" id="start">
-  <h1>Lean Browser</h1>
-  <p>Type in the bar above to search or open a site.</p>
-  <h2>Bookmarks</h2><div class="crumb" id="crumb" hidden></div><div class="icons" id="startBm"></div>
-  <h2>Books</h2><div class="shelf" id="startBooks"></div>
+  <div class="chips" id="chips"></div>
+  <div class="sechead"><h2>Bookmarks</h2><input id="bmFind" class="find sm" placeholder="Find a bookmark" spellcheck="false"><span class="hint" id="bmHint">Drag icons to rearrange, onto a folder to file them, or onto a group to add them to it.</span></div>
+  <div class="crumb" id="crumb" hidden></div><div class="icons" id="startBm"></div>
+  <div class="sechead"><h2>Books</h2><button class="link" id="openBook">+ Add a book (EPUB or PDF)</button></div>
+  <div class="shelf" id="startBooks"></div>
 </div>
 
 <aside class="panel" id="panel">
-  <h3>Bookmarks</h3>
-  <input id="bmFind" class="find" placeholder="Find a bookmark" spellcheck="false">
-  <div id="pBm"></div>
-  <button class="link" id="impChrome">Import bookmarks from Chrome</button>
-  <button class="link" id="impFile">Import from a bookmarks file</button>
-  <h3>Tab groups</h3><div id="pGroups"></div>
-  <div class="row" id="moveRow"><span>Move this tab to</span><select id="moveSel"></select></div>
-  <button class="link" id="addGroup">+ New group</button>
-  <h3>Books</h3><div id="pBooks"></div>
-  <button class="link" id="openBook">+ Open a book (EPUB or PDF)</button>
   <h3>Settings</h3>
   <div class="row"><span>Appearance</span><select id="themeSel"><option value="auto">Match Windows</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
   <button class="sw" id="swTnr">Show websites in Times New Roman<i></i></button>
+  <h3>Bookmarks</h3>
+  <button class="link" id="impChrome">Import bookmarks from Chrome</button>
+  <button class="link" id="impFile">Import from a bookmarks file</button>
   <button class="sw" id="swMerger">Sync with Bookmarks Merger<i></i></button>
   <p class="note" id="mergerNote">Keeps these bookmarks the same as Chrome, Edge and Brave through the Bookmarks Merger app on this computer.</p>
   <button class="link" id="mergerDash">Open the Bookmarks Merger dashboard</button>
+  <h3>Claude</h3>
   <button class="sw" id="swClaude">Let Claude use a tab<i></i></button>
   <p class="note">While this is on, programs on this computer can control the Claude tab. Turn it off when Claude is not working for you.</p>
   <div class="row"><span>Sleep unseen tabs after</span><select id="sleepSel"><option>2</option><option>5</option><option>10</option><option>30</option></select><small>min</small></div>
@@ -165,7 +187,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const COLS=['spruce','terra','dusk','ochre','olive','walnut','heather'];
 const ZS=[50,67,75,80,90,100,110,125,150,175,200];
-let S={groups:[{id:1,name:'Work',col:'spruce',open:true},{id:2,name:'Personal',col:'dusk',open:true}],tabs:[],active:null,zoom:{},books:[],next:1};
+let S={groups:[{id:1,name:'Work',col:'spruce',open:true},{id:2,name:'Personal',col:'dusk',open:true}],tabs:[],active:null,zoom:{},books:[],next:1,curGroup:1,bmGroup:{}};
 let settings={tnr:true,claude:false,sleep_minutes:5,theme:'auto',merger:false},saved=null,bmQuery='',mergerState=null;
 const opened=new Set();
 let panelOpen=false,renaming=null;
@@ -174,6 +196,7 @@ const tab=l=>S.tabs.find(t=>t.label===l);
 const act=()=>tab(S.active);
 const host=u=>{try{return new URL(u).hostname}catch{return ''}};
 const grp=id=>S.groups.find(g=>g.id===id)||S.groups[0];
+const curGroup=()=>S.groups.some(g=>g.id===S.curGroup)?S.curGroup:S.groups[0].id;
 let saveTimer;function persist(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>invoke('save_state',{json:JSON.stringify(S)}),400)}
 
 function toUrl(q){
@@ -187,7 +210,7 @@ async function newTab(url,opts={}){
   const kind=opts.kind||'web';
   const n=S.next++;
   const label=(kind==='epub'?'reader-':'tab-')+n;
-  const g=opts.group??(act()?act().group:S.groups[0].id);
+  const g=opts.group??(act()?act().group:curGroup());
   S.tabs.push({label,url,title:opts.title||host(url)||'New tab',group:g,kind,path:opts.path||null,asleep:true,seen:Date.now()});
   grp(g).open=true;
   await activate(label);
@@ -205,7 +228,7 @@ async function wake(t){
 async function activate(label){
   const t=tab(label);
   S.active=t?label:null;
-  if(t){t.seen=Date.now();await wake(t);await invoke('show_tab',{label})}
+  if(t){t.seen=Date.now();S.curGroup=t.group;await wake(t);await invoke('show_tab',{label})}
   else await invoke('show_tab',{label:'none'});
   render();persist();
 }
@@ -233,11 +256,10 @@ function render(){
   const a=act();
   $('tabs').innerHTML=S.groups.map(g=>{
     const ts=S.tabs.filter(t=>t.group===g.id);
-    if(!ts.length&&!(a&&a.group===g.id))return '';
     const name=renaming===g.id?`<input id="renIn" value="${esc(g.name)}">`:esc(g.name)+(g.open?'':' ('+ts.length+')');
-    return `<div class="grp ${g.open?'':'closed'}" style="--c:var(--${g.col})"><button class="gname" data-g="${g.id}" title="Click to fold. Double-click or right-click to rename.">${name}</button>${ts.map(t=>
-      `<div class="tab ${t.label===S.active?'act':''} ${t.asleep?'zz':''} ${t.loading?'loading':''}" data-t="${esc(t.label)}" title="${esc(t.title)}${t.asleep?' (asleep)':''}"><i class="dot"></i><span>${esc(t.kind==='claude'?'Claude: '+t.title:t.title)}</span><button class="x" data-x="${esc(t.label)}" title="Close">&times;</button></div>`).join('')}</div>`;
-  }).join('')+'<button class="addtab" id="plus" title="New tab">+</button>';
+    return `<div class="grp ${g.open?'':'closed'}" data-grp="${g.id}" style="--c:var(--${g.col})"><button class="gname" data-g="${g.id}" title="Click to fold. Double-click or right-click to rename.">${name}</button>${ts.map(t=>
+      `<div draggable="true" class="tab ${t.label===S.active?'act':''} ${t.asleep?'zz':''} ${t.loading?'loading':''}" data-t="${esc(t.label)}" title="${esc(t.title)}${t.asleep?' (asleep)':''}"><i class="dot"></i><span>${esc(t.kind==='claude'?'Claude: '+t.title:t.title)}</span><button class="x" data-x="${esc(t.label)}" title="Close">&times;</button></div>`).join('')}<button class="gplus" data-gplus="${g.id}" title="New tab in ${esc(g.name)}">+</button></div>`;
+  }).join('');
   if(renaming){const i=$('renIn');i.focus();i.select()}
   $('url').value=a?(a.kind==='epub'?a.title:(a.url==='about:blank'?'':a.url)):'';
   $('lock').textContent=a&&a.url.startsWith('https:')?'Secure':(a&&a.kind==='epub'?'Book':'');
@@ -249,7 +271,7 @@ function render(){
   $('start').hidden=!!a;
   const asleep=S.tabs.filter(t=>t.asleep).length;
   $('stLeft').textContent=`${S.tabs.length} tab${S.tabs.length===1?'':'s'}, ${asleep} asleep. Ads and trackers blocked.`;
-  $('stRight').innerHTML=(settings.claude?'<span class="claudeon">Claude connection on</span>  ':'')+'v1.4';
+  $('stRight').innerHTML=(settings.claude?'<span class="claudeon">Claude connection on</span>  ':'')+'v1.5';
   renderStart();if(panelOpen)renderPanel();
 }
 
@@ -286,37 +308,48 @@ function shortName(url,title){
 const TILE_COLS=['#3f7a75','#af5e48','#5b7895','#8a7a96','#b8903f','#7b7d45','#7a5a43'];
 function tileCol(s){let n=0;for(const c of s)n=(n*31+c.charCodeAt(0))>>>0;return TILE_COLS[n%TILE_COLS.length]}
 function tile(it){
-  if(it.folder)return `<button class="ic" data-folder="${esc(it.id)}" title="${esc(it.title)}"><div class="face fold"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><i class="n">${it.count}</i></div><span>${esc(it.title)}</span></button>`;
+  if(it.folder)return `<button class="ic" draggable="true" data-id="${esc(it.id)}" data-folder="${esc(it.id)}" title="${esc(it.title)}">${it.count||BM.isRoot(it.id)?'':`<span class="tx" data-delbm="${esc(it.id)}" title="Remove empty folder">&times;</span>`}<div class="face fold"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><i class="n">${it.count}</i></div><span>${esc(it.title)}</span></button>`;
   const name=shortName(it.url,it.title),h=host(it.url);
-  return `<button class="ic" data-open="${esc(it.url)}" title="${esc(it.title||it.url)}"><div class="face"><img alt="" src="https://icons.duckduckgo.com/ip3/${esc(h)}.ico" data-let="${esc(name.charAt(0))}" data-col="${tileCol(h)}"></div><span>${esc(name)}</span></button>`;
+  return `<button class="ic" draggable="true" data-id="${esc(it.id)}" data-open="${esc(it.url)}" title="${esc(it.title||it.url)}"><span class="tx" data-delbm="${esc(it.id)}" title="Remove bookmark">&times;</span><div class="face"><img alt="" draggable="false" src="https://icons.duckduckgo.com/ip3/${esc(h)}.ico" data-let="${esc(name.charAt(0))}" data-col="${tileCol(h)}"></div><span>${esc(name)}</span></button>`;
 }
 // An icon that fails to load (or is a blank placeholder) becomes a coloured first letter.
 document.addEventListener('error',e=>{const i=e.target;if(i.tagName==='IMG'&&i.dataset.let){const d=document.createElement('div');d.className='let';d.style.background=i.dataset.col;d.textContent=i.dataset.let;i.replaceWith(d)}},true);
 document.addEventListener('load',e=>{const i=e.target;if(i.tagName==='IMG'&&i.dataset.let&&i.naturalWidth<=1)i.dispatchEvent(new Event('error'))},true);
 
-function renderStart(){
-  const f=BM.list(startFolder)||BM.list('1');startFolder=f.id;
-  const items=f.items.slice();
-  if(f.id==='1'&&BM.otherCount())items.push({id:'2',title:'Other bookmarks',folder:true,count:BM.list('2').items.length});
-  $('crumb').hidden=f.id==='1';
-  $('crumb').innerHTML=f.id==='1'?'':`<button data-folder="${esc(f.parent&&f.parent!=='0'?f.parent:'1')}">&larr; Back</button><b>${esc(f.title)}</b>`;
-  $('startBm').innerHTML=items.map(tile).join('')||'<p>Press the star on any page to add it here.</p>';
-  $('startBooks').innerHTML=S.books.map((b,i)=>`<button class="bk" data-book="${i}" title="${esc(b.title)}"><div class="cov" style="background:${tileCol(b.path)}">${b.cover?`<img alt="" src="${esc(b.cover)}">`:`<b>${esc(b.title)}</b><small>${b.kind.toUpperCase()}</small>`}</div><span>${esc(b.title)}</span></button>`).join('')||'<p>Open an EPUB or PDF from the menu.</p>';
+// Bookmarks belong to a tab group by their top-level icon. Anything not yet given a group shows under the first group.
+let renamingChip=null;
+const gOf=id=>{const g=S.bmGroup[id];return S.groups.some(q=>q.id===g)?g:S.groups[0].id};
+function renderStart(keepChips){
+  const cg=curGroup();
+  if(!keepChips&&!(renamingChip&&document.activeElement&&document.activeElement.id==='chipIn')){
+  $('chips').innerHTML=S.groups.map(g=>renamingChip===g.id
+    ?`<span class="chip on" style="--c:var(--${g.col})"><i class="dot"></i><input id="chipIn" value="${esc(g.name)}"></span>`
+    :`<button class="chip ${g.id===cg?'on':''}" data-chip="${g.id}" style="--c:var(--${g.col})" title="Show ${esc(g.name)}. Double-click or right-click to rename."><i class="dot"></i>${esc(g.name)}${S.groups.length>1?`<span class="gx" data-delg="${g.id}" title="Remove group (its tabs and bookmarks move to ${esc(S.groups.find(q=>q.id!==g.id).name)})">&times;</span>`:''}</button>`).join('')
+    +'<button class="chip add" id="addGroup" title="Add a tab group">+ Group</button>';
+  if(renamingChip){const i=$('chipIn');if(i){i.focus();i.select()}}
+  }
+  const q=bmQuery.trim().toLowerCase();
+  let items,f=null;
+  if(q){
+    items=BM.all().filter(b=>(b.title+' '+b.url+' '+b.folder).toLowerCase().includes(q)).slice(0,200).map(b=>({id:b.id,title:b.title,url:b.url}));
+    $('crumb').hidden=true;
+  }else{
+    f=BM.list(startFolder)||BM.list('1');startFolder=f.id;
+    items=f.items.slice();
+    if(f.id==='1'){
+      if(BM.otherCount())items.push({id:'2',title:'Other bookmarks',folder:true,count:BM.list('2').items.length});
+      items=items.filter(it=>gOf(it.id)===cg);
+    }
+    $('crumb').hidden=f.id==='1';
+    $('crumb').innerHTML=f.id==='1'?'':`<button data-folder="${esc(f.parent&&f.parent!=='0'?f.parent:'1')}" data-back="1">&larr; Back</button><b>${esc(f.title)}</b>`;
+  }
+  $('startBm').dataset.folder=f?f.id:'';
+  $('startBm').innerHTML=items.map(tile).join('')||`<p>${q?'No match.':f.id==='1'?`Nothing in ${esc(grp(cg).name)} yet. Press the star on any page, or drag icons onto this group.`:'This folder is empty.'}</p>`;
+  $('startBooks').innerHTML=S.books.map((b,i)=>`<button class="bk" draggable="true" data-book="${i}" title="${esc(b.title)}"><span class="tx" data-delbook="${i}" title="Remove from shelf (the file stays on your computer)">&times;</span><div class="cov" style="background:${tileCol(b.path)}">${b.cover?`<img alt="" draggable="false" src="${esc(b.cover)}">`:`<b>${esc(b.title)}</b><small>${b.kind.toUpperCase()}</small>`}</div><span>${esc(b.title)}</span></button>`).join('')||'<p>Add an EPUB or PDF with the button above.</p>';
   S.books.forEach(b=>{if(b.kind==='epub'&&b.cover===undefined)makeCover(b)});
 }
 
 function renderPanel(){
-  const a=act();
-  const q=bmQuery.toLowerCase();let lastF=null;
-  const list=BM.all().map(b=>({b,i:b.id})).filter(({b})=>!q||(b.title+' '+b.url+' '+(b.folder||'')).toLowerCase().includes(q));
-  $('pBm').innerHTML=list.slice(0,300).map(({b,i})=>{const f=b.folder||'';const head=f!==lastF&&f?`<div class="fold">${esc(f)}</div>`:'';lastF=f;
-    return head+`<div class="row" data-open="${esc(b.url)}"><span>${esc(b.title)}</span><small>${esc(host(b.url))}</small><button class="del" data-delbm="${i}" title="Remove">&times;</button></div>`}).join('')
-    +(list.length>300?`<p class="empty">${list.length-300} more. Type above to find them.</p>`:'')
-    ||(q?'<p class="empty">No match.</p>':'<p class="empty">No bookmarks yet.</p>');
-  $('pGroups').innerHTML=S.groups.map(g=>`<div class="row" data-pg="${g.id}"><i class="dot" style="--c:var(--${g.col})"></i><span>${esc(g.name)}</span><small>${S.tabs.filter(t=>t.group===g.id).length} tabs</small>${S.groups.length>1?`<button class="del" data-delg="${g.id}" title="Remove group (tabs move to the first group)">&times;</button>`:''}</div>`).join('');
-  $('moveRow').hidden=!a;
-  $('moveSel').innerHTML=S.groups.map(g=>`<option value="${g.id}" ${a&&a.group===g.id?'selected':''}>${esc(g.name)}</option>`).join('');
-  $('pBooks').innerHTML=S.books.map((b,i)=>`<div class="row" data-book="${i}"><span>${esc(b.title)}</span><small>${b.kind.toUpperCase()}</small><button class="del" data-delbook="${i}" title="Remove from list">&times;</button></div>`).join('')||'<p class="empty">No books yet.</p>';
   $('swTnr').classList.toggle('on',settings.tnr);
   $('swClaude').classList.toggle('on',settings.claude);
   $('sleepSel').value=String(settings.sleep_minutes);
@@ -324,6 +357,104 @@ function renderPanel(){
   $('swMerger').classList.toggle('on',!!settings.merger);
   $('mergerNote').textContent=settings.merger?mergerText():'Keeps these bookmarks the same as Chrome, Edge and Brave through the Bookmarks Merger app on this computer.';
 }
+
+// The new tab page for one group: whatever is opened from it goes into that group.
+async function showStart(gid){
+  if(gid!=null)S.curGroup=gid;
+  startFolder='1';S.active=null;
+  await invoke('show_tab',{label:'none'});render();persist();$('url').focus();
+}
+function addGroup(){
+  const used=S.groups.map(g=>g.col);const col=COLS.find(c=>!used.includes(c))||COLS[S.groups.length%COLS.length];
+  const g={id:Date.now(),name:'New group',col,open:true};S.groups.push(g);S.curGroup=g.id;renamingChip=g.id;
+  if(S.active)showStart(g.id);else{render();persist()}
+}
+function removeGroup(id){
+  S.groups=S.groups.filter(q=>q.id!==id);const to=S.groups[0].id;
+  S.tabs.forEach(q=>{if(q.group===id)q.group=to});
+  Object.keys(S.bmGroup).forEach(k=>{if(S.bmGroup[k]===id)delete S.bmGroup[k]});
+  render();persist();
+}
+
+// ---- Drag and drop: bookmark icons, books and tabs.
+let drag=null;
+const clearMarks=()=>document.querySelectorAll('.drop-before,.drop-after,.drop-into').forEach(n=>n.classList.remove('drop-before','drop-after','drop-into'));
+const half=(e,el)=>{const r=el.getBoundingClientRect();return (e.clientX-r.left)/r.width};
+function dropTarget(e){
+  const el=e.target.closest?e.target:e.target.parentElement;if(!el||!drag)return null;
+  if(drag.kind==='bm'){
+    const chip=el.closest('.chip[data-chip]');if(chip)return {el:chip,how:'into',type:'group',id:+chip.dataset.chip};
+    const back=el.closest('[data-back]');if(back)return {el:back,how:'into',type:'folder',id:back.dataset.folder};
+    const box=$('startBm').dataset.folder;if(!box||BM.isRoot(drag.id))return null; // no rearranging while searching
+    const ic=el.closest('#startBm .ic[data-id]');
+    if(ic){
+      if(ic.dataset.id===drag.id)return null;
+      const x=half(e,ic);
+      if(ic.dataset.folder&&!BM.isRoot(ic.dataset.folder)&&x>.2&&x<.8)return {el:ic,how:'into',type:'folder',id:ic.dataset.folder};
+      if(BM.isRoot(ic.dataset.id))return null;
+      return {el:ic,how:x<.5?'before':'after',type:'place',id:ic.dataset.id};
+    }
+    if(el.closest('#startBm'))return {el:$('startBm'),how:'end',type:'place'};
+    return null;
+  }
+  if(drag.kind==='book'){
+    const bk=el.closest('#startBooks .bk');
+    if(bk)return +bk.dataset.book===drag.i?null:{el:bk,how:half(e,bk)<.5?'before':'after',i:+bk.dataset.book};
+    if(el.closest('#startBooks'))return {el:$('startBooks'),how:'end'};
+    return null;
+  }
+  if(drag.kind==='tab'){
+    const t=el.closest('.tab[data-t]');
+    if(t)return t.dataset.t===drag.label?null:{el:t,how:half(e,t)<.5?'before':'after',label:t.dataset.t};
+    const g=el.closest('.grp[data-grp]');if(g)return {el:g,how:'into',group:+g.dataset.grp};
+  }
+  return null;
+}
+document.addEventListener('dragstart',e=>{
+  const el=e.target.closest&&e.target.closest('[data-id],[data-book],[data-t]');if(!el)return;
+  drag=el.dataset.id?{kind:'bm',id:el.dataset.id}:el.dataset.book!==undefined?{kind:'book',i:+el.dataset.book}:{kind:'tab',label:el.dataset.t};
+  e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','');
+  setTimeout(()=>el.classList.add('dragging'),0);
+});
+document.addEventListener('dragover',e=>{
+  const t=dropTarget(e);clearMarks();if(!t)return;
+  e.preventDefault();e.dataTransfer.dropEffect='move';
+  if(t.how!=='end')t.el.classList.add(t.how==='into'?'drop-into':'drop-'+t.how);
+});
+document.addEventListener('dragend',()=>{drag=null;clearMarks();document.querySelectorAll('.dragging').forEach(n=>n.classList.remove('dragging'))});
+document.addEventListener('drop',e=>{
+  const t=dropTarget(e),d=drag;clearMarks();if(!t||!d)return;e.preventDefault();drag=null;
+  if(d.kind==='bm'){
+    if(t.type==='group'){
+      // Onto a group: the icon moves to the top level and belongs to that group.
+      if(BM.topOf(d.id)!==d.id)BM.move(d.id,'1');
+      S.bmGroup[d.id]=t.id;S.curGroup=t.id;startFolder='1';render();persist();return;
+    }
+    const box=$('startBm').dataset.folder;
+    let parent,before=null;
+    if(t.type==='folder')parent=t.id;
+    else{
+      parent=box;
+      if(t.how==='before')before=t.id;
+      else if(t.how==='after'){const sib=BM.list(box).items,i=sib.findIndex(x=>x.id===t.id);before=sib[i+1]?sib[i+1].id:null}
+      if(before===d.id)return;
+    }
+    // Something coming up to the top level joins the group on show.
+    if(parent==='1'&&BM.topOf(d.id)!==d.id)S.bmGroup[d.id]=curGroup();
+    BM.move(d.id,parent,before);return;
+  }
+  if(d.kind==='book'){
+    const b=S.books[d.i];let i=t.how==='end'?S.books.length:t.i+(t.how==='after'?1:0);
+    S.books.splice(d.i,1);if(d.i<i)i--;S.books.splice(i,0,b);render();persist();return;
+  }
+  if(d.kind==='tab'){
+    const tb=tab(d.label);if(!tb)return;
+    S.tabs.splice(S.tabs.indexOf(tb),1);
+    if(t.label){const o=tab(t.label);tb.group=o.group;S.tabs.splice(S.tabs.indexOf(o)+(t.how==='after'?1:0),0,tb)}
+    else{tb.group=t.group;S.tabs.push(tb)}
+    grp(tb.group).open=true;if(tb.label===S.active)S.curGroup=tb.group;render();persist();
+  }
+});
 
 function status(msg){$('stLeft').textContent=msg}
 
@@ -370,27 +501,31 @@ document.addEventListener('click',async e=>{
   const x=el.closest('[data-x]');if(x){e.stopPropagation();return closeTab(x.dataset.x)}
   const t=el.closest('[data-t]');if(t)return activate(t.dataset.t);
   const g=el.closest('.gname');if(g&&!el.closest('input')){const G=grp(+g.dataset.g);G.open=!G.open;g.parentElement.classList.toggle('closed',!G.open);g.textContent=G.name+(G.open?'':' ('+S.tabs.filter(q=>q.group===G.id).length+')');persist();return}
-  if(el.id==='plus'){S.active=null;await invoke('show_tab',{label:'none'});render();$('url').focus();return}
+  const gp=el.closest('[data-gplus]');if(gp)return showStart(+gp.dataset.gplus);
   const db=el.closest('[data-delbm]');if(db){BM.remove(db.dataset.delbm);return}
-  const dg=el.closest('[data-delg]');if(dg){const id=+dg.dataset.delg;S.groups=S.groups.filter(q=>q.id!==id);S.tabs.forEach(q=>{if(q.group===id)q.group=S.groups[0].id});render();persist();return}
+  const dg=el.closest('[data-delg]');if(dg){e.stopPropagation();return removeGroup(+dg.dataset.delg)}
+  if(el.closest('#addGroup'))return addGroup();
+  // Chips change in place, so a double-click to rename still lands on the same chip.
+  const ch=el.closest('[data-chip]');if(ch){S.curGroup=+ch.dataset.chip;startFolder='1';document.querySelectorAll('.chip[data-chip]').forEach(c=>c.classList.toggle('on',+c.dataset.chip===S.curGroup));renderStart(true);persist();return}
   const dk=el.closest('[data-delbook]');if(dk){S.books.splice(+dk.dataset.delbook,1);render();persist();return}
   const fo=el.closest('[data-folder]');if(fo){startFolder=fo.dataset.folder;renderStart();return}
-  const o=el.closest('[data-open]');if(o){setPanel(false);const ex=S.tabs.find(q=>q.url===o.dataset.open);return ex?activate(ex.label):newTab(o.dataset.open)}
+  const o=el.closest('[data-open]');if(o){setPanel(false);const ex=S.tabs.find(q=>q.url===o.dataset.open);return ex?activate(ex.label):newTab(o.dataset.open,{group:curGroup()})}
   const bk=el.closest('[data-book]');if(bk){setPanel(false);return openBook(S.books[+bk.dataset.book])}
-  const pg=el.closest('[data-pg]');if(pg){const ts=S.tabs.filter(q=>q.group===+pg.dataset.pg);grp(+pg.dataset.pg).open=true;setPanel(false);return ts[0]?activate(ts[0].label):render()}
 });
-const renameAt=e=>{const g=document.elementFromPoint(e.clientX,e.clientY)?.closest('.gname');if(g){e.preventDefault();renaming=+g.dataset.g;render()}};
+const renameAt=e=>{const at=document.elementFromPoint(e.clientX,e.clientY);const g=at?.closest('.gname');if(g){e.preventDefault();renaming=+g.dataset.g;render();return}
+  const c=at?.closest('.chip[data-chip]');if(c){e.preventDefault();renamingChip=+c.dataset.chip;renderStart()}};
 document.addEventListener('dblclick',renameAt);document.addEventListener('contextmenu',renameAt);
 document.addEventListener('keydown',e=>{
+  if(e.target.id==='chipIn'){if(e.key==='Enter'||e.key==='Escape'){if(e.key==='Enter'&&e.target.value.trim())grp(renamingChip).name=e.target.value.trim();renamingChip=null;render();persist()}return}
   if(e.target.id==='renIn'){if(e.key==='Enter'||e.key==='Escape'){if(e.key==='Enter'&&e.target.value.trim())grp(renaming).name=e.target.value.trim();renaming=null;render();persist()}return}
   if(e.ctrlKey&&(e.key==='='||e.key==='+')){e.preventDefault();$('zIn').click()}
   else if(e.ctrlKey&&e.key==='-'){e.preventDefault();$('zOut').click()}
   else if(e.ctrlKey&&e.key==='0'){e.preventDefault();setZoom(100)}
-  else if(e.ctrlKey&&e.key.toLowerCase()==='t'){e.preventDefault();$('plus').click()}
+  else if(e.ctrlKey&&e.key.toLowerCase()==='t'){e.preventDefault();showStart(act()?act().group:curGroup())}
   else if(e.ctrlKey&&e.key.toLowerCase()==='w'){e.preventDefault();if(S.active)closeTab(S.active)}
   else if(e.ctrlKey&&e.key.toLowerCase()==='l'){e.preventDefault();$('url').select()}
 });
-document.addEventListener('focusout',e=>{if(e.target.id==='renIn'){renaming=null;render()}});
+document.addEventListener('focusout',e=>{if(e.target.id==='renIn'){renaming=null;render()}if(e.target.id==='chipIn'&&renamingChip){if(e.target.value.trim())grp(renamingChip).name=e.target.value.trim();renamingChip=null;render();persist()}});
 
 $('url').addEventListener('keydown',async e=>{
   if(e.key!=='Enter')return;const u=toUrl($('url').value);if(!u)return;
@@ -406,15 +541,13 @@ $('reloadBtn').onclick=()=>S.active&&invoke('nav',{label:S.active,action:'reload
 $('zIn').onclick=()=>setZoom(ZS.find(z=>z>curZoom())||curZoom());
 $('zOut').onclick=()=>setZoom([...ZS].reverse().find(z=>z<curZoom())||curZoom());
 $('zVal').onclick=()=>setZoom(100);
-$('starBtn').onclick=()=>{const a=act();if(!a)return;const b=BM.findUrl(a.url);if(b)BM.remove(b.id);else BM.add(a.title,a.url,[],'bar')};
+$('starBtn').onclick=()=>{const a=act();if(!a)return;const b=BM.findUrl(a.url);if(b)BM.remove(b.id);else{BM.setSilent(true);const n=BM.add(a.title,a.url,[],'bar');BM.setSilent(false);S.bmGroup[n.id]=a.group;BM.onChange()}};
 $('claudeBtn').onclick=()=>{
   if(!settings.claude){setPanel(true);$('swClaude').scrollIntoView();status('Switch on "Let Claude use a tab" first.');return}
   let cg=S.groups.find(g=>g.name==='Claude');
   if(!cg){cg={id:Date.now(),name:'Claude',col:'heather',open:true};S.groups.push(cg)}
   newTab('about:blank',{kind:'claude',title:'waiting for Claude',group:cg.id});
 };
-$('addGroup').onclick=()=>{const used=S.groups.map(g=>g.col);const col=COLS.find(c=>!used.includes(c))||COLS[S.groups.length%COLS.length];const g={id:Date.now(),name:'New group',col,open:true};S.groups.push(g);renaming=g.id;setPanel(false);render();persist()};
-$('moveSel').onchange=e=>{const a=act();if(a){a.group=+e.target.value;grp(a.group).open=true;render();persist()}};
 $('openBook').onclick=async()=>{
   const path=await invoke('pick_book');if(!path)return;
   const kind=path.toLowerCase().endsWith('.epub')?'epub':'pdf';
@@ -436,7 +569,7 @@ function applyTheme(){
 $('themeBtn').onclick=()=>{settings.theme=isDark()?'light':'dark';saveSettings()};
 $('themeSel').onchange=e=>{settings.theme=e.target.value;saveSettings()};
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(settings.theme==='auto')applyTheme()});
-$('bmFind').addEventListener('input',e=>{bmQuery=e.target.value;renderPanel()});
+$('bmFind').addEventListener('input',e=>{bmQuery=e.target.value;renderStart()});
 function addBookmarks(list,source){
   const have=new Set(BM.all().map(b=>b.url));let n=0;
   list.forEach(b=>{if(b.url&&/^https?:/i.test(b.url)&&!have.has(b.url)){have.add(b.url);BM.add(b.title||host(b.url),b.url,b.folder?b.folder.split(' / '):[],'bar',true);n++}});

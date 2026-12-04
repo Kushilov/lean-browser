@@ -49,6 +49,25 @@
                ? { id: c.id, title: c.title, url: c.url }
                : { id: c.id, title: c.title, folder: true, count: count(c) }) };
   };
+  // Top-level item (a direct child of the bar or of Other bookmarks) that holds this node.
+  BM.topOf = function (id) {
+    let h = find(id);
+    while (h && h.p && h.p.id !== "1" && h.p.id !== "2") h = find(h.p.id);
+    return h ? h.n.id : null;
+  };
+  BM.isRoot = id => id === "1" || id === "2";
+  // Move a node into a folder, before another node of that folder (or at the end).
+  BM.move = function (id, parentId, beforeId) {
+    const h = find(id), to = find(parentId);
+    if (!h || !h.p || !to || to.n.url !== undefined || id === parentId) return false;
+    let a = to; while (a) { if (a.n === h.n) return false; a = a.p ? find(a.p.id) : null; } // not into itself
+    h.p.children = h.p.children.filter(c => c !== h.n);
+    const kids = to.n.children;
+    const i = beforeId ? kids.findIndex(c => c.id === String(beforeId)) : -1;
+    if (i >= 0) kids.splice(i, 0, h.n); else kids.push(h.n);
+    changed();
+    return true;
+  };
   BM.otherCount = () => (T.other.children || []).length;
   BM.findUrl = url => BM.all().find(b => b.url === url) || null;
   BM.count = () => BM.all().length;

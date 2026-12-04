@@ -229,8 +229,10 @@ async fn open_tab(app: AppHandle, label: String, url: String, active: bool) -> R
         WebviewUrl::External(url.parse().map_err(|e: url::ParseError| e.to_string())?)
     };
     let (a1, a2, a3, l1, l2, l3) = (app.clone(), app.clone(), app.clone(), label.clone(), label.clone(), label.clone());
+    // Tauri's own file-drop handler would swallow drag and drop inside web pages.
     let mut b = WebviewBuilder::new(&label, target)
         .additional_browser_args(&args)
+        .disable_drag_drop_handler()
         .on_document_title_changed(move |_, title| {
             let _ = a1.emit_to("chrome", "tab-title", (l1.clone(), title));
         })
@@ -494,7 +496,9 @@ fn main() {
                 .build()?;
             let size = win.inner_size()?.to_logical::<f64>(win.scale_factor()?);
             win.add_child(
-                WebviewBuilder::new("chrome", WebviewUrl::App("index.html".into())).additional_browser_args(&args),
+                WebviewBuilder::new("chrome", WebviewUrl::App("index.html".into()))
+                    .additional_browser_args(&args)
+                    .disable_drag_drop_handler(),
                 LogicalPosition::new(0.0, 0.0),
                 size,
             )?;
