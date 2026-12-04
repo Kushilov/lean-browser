@@ -40,6 +40,16 @@
     walk((n, p, path) => { if (n.url !== undefined) out.push({ id: n.id, title: n.title, url: n.url, folder: path.join(" / ") }); });
     return out;
   };
+  // Children of one folder, for the icon view. id "1" is the bookmarks bar.
+  BM.list = function (id) {
+    const h = find(id || "1"); if (!h || h.n.url !== undefined) return null;
+    const count = n => n.url !== undefined ? 1 : (n.children || []).reduce((a, c) => a + count(c), 0);
+    return { id: h.n.id, title: h.n.title, parent: h.p ? h.p.id : null,
+             items: (h.n.children || []).map(c => c.url !== undefined
+               ? { id: c.id, title: c.title, url: c.url }
+               : { id: c.id, title: c.title, folder: true, count: count(c) }) };
+  };
+  BM.otherCount = () => (T.other.children || []).length;
   BM.findUrl = url => BM.all().find(b => b.url === url) || null;
   BM.count = () => BM.all().length;
 

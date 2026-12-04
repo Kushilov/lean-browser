@@ -53,6 +53,19 @@ button{background:none;border:0;cursor:pointer}
 .start h1{font-size:30px;margin:0 0 6px;font-weight:700}
 .start p{color:var(--mut);margin:0 0 24px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;max-width:1200px}
+.icons{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;max-width:1200px}
+.ic{display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 6px 10px;border-radius:12px;text-align:center}
+.ic:hover{background:var(--soft)}
+.ic .face{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;background:var(--bar);border:1px solid var(--line);position:relative;overflow:hidden}
+.ic .face img{width:30px;height:30px;object-fit:contain}
+.ic .face .let{font-size:24px;font-weight:700;color:#fff;width:100%;height:100%;display:grid;place-items:center}
+.ic .face.fold{background:color-mix(in srgb,var(--ochre) 22%,var(--bg));border-color:color-mix(in srgb,var(--ochre) 45%,var(--line))}
+.ic .face.fold svg{width:28px;height:28px;stroke:var(--ochre);fill:none;stroke-width:1.6}
+.ic .face .n{position:absolute;right:4px;bottom:2px;font-size:11px;color:var(--mut)}
+.ic span{font-size:14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crumb{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:15px;color:var(--mut)}
+.crumb button{color:var(--spruce);padding:2px 6px;border-radius:6px}
+.crumb button:hover{background:var(--soft)}
 .card{border:1px solid var(--line);border-radius:10px;padding:12px 14px;text-align:left;background:var(--bg)}
 .card:hover{border-color:var(--spruce)}
 .card b{display:block;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -102,7 +115,7 @@ button{background:none;border:0;cursor:pointer}
 <div class="start" id="start">
   <h1>Lean Browser</h1>
   <p>Type in the bar above to search or open a site.</p>
-  <h2>Bookmarks</h2><div class="grid" id="startBm"></div>
+  <h2>Bookmarks</h2><div class="crumb" id="crumb" hidden></div><div class="icons" id="startBm"></div>
   <h2>Books</h2><div class="grid" id="startBooks"></div>
 </div>
 
@@ -224,12 +237,58 @@ function render(){
   $('start').hidden=!!a;
   const asleep=S.tabs.filter(t=>t.asleep).length;
   $('stLeft').textContent=`${S.tabs.length} tab${S.tabs.length===1?'':'s'}, ${asleep} asleep. Ads and trackers blocked.`;
-  $('stRight').innerHTML=(settings.claude?'<span class="claudeon">Claude connection on</span>  ':'')+'v1.2';
+  $('stRight').innerHTML=(settings.claude?'<span class="claudeon">Claude connection on</span>  ':'')+'v1.3';
   renderStart();if(panelOpen)renderPanel();
 }
 
+// ---- Icon tiles: the site's own icon, else a coloured letter, with a short name.
+let startFolder='1';
+const NAMES={'mail.google.com':'Gmail','calendar.google.com':'Calendar','contacts.google.com':'Contacts','keep.google.com':'Keep',
+ 'drive.google.com':'Drive','docs.google.com':'Docs','sheets.google.com':'Sheets','photos.google.com':'Photos','maps.google.com':'Maps',
+ 'translate.google.com':'Translate','meet.google.com':'Meet','news.google.com':'News','www.google.com':'Google','google.com':'Google',
+ 'www.youtube.com':'YouTube','youtube.com':'YouTube','music.youtube.com':'YT Music','www.icloud.com':'iCloud','icloud.com':'iCloud',
+ 'outlook.office.com':'Outlook','outlook.live.com':'Outlook','www.office.com':'Office','office.com':'Office','teams.microsoft.com':'Teams',
+ 'onedrive.live.com':'OneDrive','www.linkedin.com':'LinkedIn','github.com':'GitHub','claude.ai':'Claude','chatgpt.com':'ChatGPT',
+ 'web.whatsapp.com':'WhatsApp','www.amazon.co.uk':'Amazon','www.bbc.co.uk':'BBC','www.dell.com':'Dell','www.deepl.com':'DeepL',
+ 'www.kaggle.com':'Kaggle','www.pmi.org':'PMI','www.gov.uk':'GOV.UK'};
+const GENERIC=/^(google|microsoft|live|apple|office|amazon|github|gitlab|netlify|vercel|herokuapp|blogspot|wordpress|sharepoint)$/i;
+const SLD=/^(co|com|org|gov|ac|net|ltd|plc|nhs|police|sch)$/i;
+function shortName(url,title){
+  const h=host(url).toLowerCase();
+  const t=(title||'').trim();
+  // A real title the user or the site gave (not just the address): its first words.
+  if(t&&!/^[\w-]+(\.[\w-]+)+$/.test(t)){
+    if(NAMES[h]&&t.length>16)return NAMES[h];
+    const w=t.split(/[\s|·:–—-]+/).filter(Boolean);let out=w[0]||'';
+    for(const x of w.slice(1)){if((out+' '+x).length>16)break;out+=' '+x}
+    if(out)return out;
+  }
+  if(NAMES[h])return NAMES[h];
+  const parts=h.replace(/^www\d?\./,'').split('.');
+  let i=parts.length-2;
+  if(i>0&&SLD.test(parts[i]))i--;
+  let w=parts[Math.max(i,0)]||h;
+  if(GENERIC.test(w)&&i>0)w=parts[i-1];
+  return w.length<=4?w.toUpperCase():w.charAt(0).toUpperCase()+w.slice(1);
+}
+const TILE_COLS=['#3f7a75','#af5e48','#5b7895','#8a7a96','#b8903f','#7b7d45','#7a5a43'];
+function tileCol(s){let n=0;for(const c of s)n=(n*31+c.charCodeAt(0))>>>0;return TILE_COLS[n%TILE_COLS.length]}
+function tile(it){
+  if(it.folder)return `<button class="ic" data-folder="${esc(it.id)}" title="${esc(it.title)}"><div class="face fold"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><i class="n">${it.count}</i></div><span>${esc(it.title)}</span></button>`;
+  const name=shortName(it.url,it.title),h=host(it.url);
+  return `<button class="ic" data-open="${esc(it.url)}" title="${esc(it.title||it.url)}"><div class="face"><img alt="" src="https://icons.duckduckgo.com/ip3/${esc(h)}.ico" data-let="${esc(name.charAt(0))}" data-col="${tileCol(h)}"></div><span>${esc(name)}</span></button>`;
+}
+// An icon that fails to load (or is a blank placeholder) becomes a coloured first letter.
+document.addEventListener('error',e=>{const i=e.target;if(i.tagName==='IMG'&&i.dataset.let){const d=document.createElement('div');d.className='let';d.style.background=i.dataset.col;d.textContent=i.dataset.let;i.replaceWith(d)}},true);
+document.addEventListener('load',e=>{const i=e.target;if(i.tagName==='IMG'&&i.dataset.let&&i.naturalWidth<=1)i.dispatchEvent(new Event('error'))},true);
+
 function renderStart(){
-  $('startBm').innerHTML=BM.all().filter(b=>!b.folder).slice(0,24).map(b=>`<button class="card" data-open="${esc(b.url)}"><b>${esc(b.title)}</b><small>${esc(host(b.url))}</small></button>`).join('')||'<p>Press the star on any page to add it here.</p>';
+  const f=BM.list(startFolder)||BM.list('1');startFolder=f.id;
+  const items=f.items.slice();
+  if(f.id==='1'&&BM.otherCount())items.push({id:'2',title:'Other bookmarks',folder:true,count:BM.list('2').items.length});
+  $('crumb').hidden=f.id==='1';
+  $('crumb').innerHTML=f.id==='1'?'':`<button data-folder="${esc(f.parent&&f.parent!=='0'?f.parent:'1')}">&larr; Back</button><b>${esc(f.title)}</b>`;
+  $('startBm').innerHTML=items.map(tile).join('')||'<p>Press the star on any page to add it here.</p>';
   $('startBooks').innerHTML=S.books.map((b,i)=>`<button class="card" data-book="${i}"><b>${esc(b.title)}</b><small>${esc(b.path.split(/[\\/]/).pop())}</small></button>`).join('')||'<p>Open an EPUB or PDF from the menu.</p>';
 }
 
@@ -282,6 +341,7 @@ document.addEventListener('click',async e=>{
   const db=el.closest('[data-delbm]');if(db){BM.remove(db.dataset.delbm);return}
   const dg=el.closest('[data-delg]');if(dg){const id=+dg.dataset.delg;S.groups=S.groups.filter(q=>q.id!==id);S.tabs.forEach(q=>{if(q.group===id)q.group=S.groups[0].id});render();persist();return}
   const dk=el.closest('[data-delbook]');if(dk){S.books.splice(+dk.dataset.delbook,1);render();persist();return}
+  const fo=el.closest('[data-folder]');if(fo){startFolder=fo.dataset.folder;renderStart();return}
   const o=el.closest('[data-open]');if(o){setPanel(false);const ex=S.tabs.find(q=>q.url===o.dataset.open);return ex?activate(ex.label):newTab(o.dataset.open)}
   const bk=el.closest('[data-book]');if(bk){setPanel(false);return openBook(S.books[+bk.dataset.book])}
   const pg=el.closest('[data-pg]');if(pg){const ts=S.tabs.filter(q=>q.group===+pg.dataset.pg);grp(+pg.dataset.pg).open=true;setPanel(false);return ts[0]?activate(ts[0].label):render()}
