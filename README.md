@@ -6,6 +6,7 @@ A small personal browser for Windows. It uses the WebView2 engine that is alread
 
 - Tabs in colour-coded groups. Click a group name to fold it; double-click or right-click it to rename.
 - Bookmarks (the star), shown on the start page and in the side menu, with a search box. Import them from Chrome in one click, or from a bookmarks file exported by any browser.
+- Bookmarks Merger built in: switch on **Sync with Bookmarks Merger** in Settings and Lean Browser joins Chrome, Edge and Brave in the Bookmarks Merger app on this computer, with no extension to install. Allow it once in the Merger dashboard (menu > Open the Bookmarks Merger dashboard).
 - Light and dark: the sun or moon button in the top bar, or Settings > Appearance to match Windows.
 - Offers to save passwords and form details when you sign in. WebView2 keeps them encrypted with your Windows account, like Edge does.
 - Tabs you have not looked at for a few minutes go to sleep and use no memory. They wake when clicked.

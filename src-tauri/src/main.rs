@@ -23,10 +23,11 @@ struct Settings {
     claude: bool,
     sleep_minutes: u32,
     theme: String, // "auto", "light" or "dark"
+    merger: bool,  // sync bookmarks with the Bookmarks Merger app on this computer
 }
 impl Default for Settings {
     fn default() -> Self {
-        Settings { tnr: true, claude: false, sleep_minutes: 5, theme: "auto".into() }
+        Settings { tnr: true, claude: false, sleep_minutes: 5, theme: "auto".into(), merger: false }
     }
 }
 
@@ -437,6 +438,33 @@ async fn pick_bookmarks_file(app: AppHandle) -> Result<Option<String>, String> {
     fs::read_to_string(path).map(Some).map_err(|e| e.to_string())
 }
 
+// Talks to the Bookmarks Merger service on this computer for Lean Browser's built-in connector.
+// Done here rather than in the page because WebView2 blocks pages from calling local addresses.
+#[tauri::command]
+async fn merger_post(body: String) -> Result<String, String> {
+    use std::io::{Read, Write};
+    use std::net::{SocketAddr, TcpStream};
+    use std::time::Duration;
+    let addr: SocketAddr = "127.0.0.1:47615".parse().unwrap();
+    let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(3)).map_err(|_| "offline".to_string())?;
+    s.set_read_timeout(Some(Duration::from_secs(20))).ok();
+    s.set_write_timeout(Some(Duration::from_secs(20))).ok();
+    let req = format!(
+        "POST /api/sync HTTP/1.1\r\nHost: 127.0.0.1:47615\r\nOrigin: http://tauri.localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    s.write_all(req.as_bytes()).and_then(|_| s.write_all(body.as_bytes())).map_err(|e| e.to_string())?;
+    let mut resp = Vec::new();
+    s.read_to_end(&mut resp).map_err(|e| e.to_string())?;
+    let text = String::from_utf8_lossy(&resp);
+    let (head, rest) = text.split_once("\r\n\r\n").ok_or("bad reply")?;
+    let code = head.split_whitespace().nth(1).unwrap_or("0");
+    if code != "200" {
+        return Err(format!("service answered {code}"));
+    }
+    Ok(rest.to_string())
+}
+
 #[tauri::command]
 fn read_book(path: String) -> Result<tauri::ipc::Response, String> {
     if !path.to_lowercase().ends_with(".epub") {
@@ -451,7 +479,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             open_tab, show_tab, close_tab, go, nav, set_zoom, set_panel, load_state, save_state,
             get_settings, set_settings, restart, pick_book, file_url, read_book,
-            chrome_bookmarks, pick_bookmarks_file
+            chrome_bookmarks, pick_bookmarks_file, merger_post
         ])
         .setup(|app| {
             let handle = app.handle().clone();

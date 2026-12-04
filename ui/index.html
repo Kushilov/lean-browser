@@ -120,6 +120,9 @@ button{background:none;border:0;cursor:pointer}
   <h3>Settings</h3>
   <div class="row"><span>Appearance</span><select id="themeSel"><option value="auto">Match Windows</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
   <button class="sw" id="swTnr">Show websites in Times New Roman<i></i></button>
+  <button class="sw" id="swMerger">Sync with Bookmarks Merger<i></i></button>
+  <p class="note" id="mergerNote">Keeps these bookmarks the same as Chrome, Edge and Brave through the Bookmarks Merger app on this computer.</p>
+  <button class="link" id="mergerDash">Open the Bookmarks Merger dashboard</button>
   <button class="sw" id="swClaude">Let Claude use a tab<i></i></button>
   <p class="note">While this is on, programs on this computer can control the Claude tab. Turn it off when Claude is not working for you.</p>
   <div class="row"><span>Sleep unseen tabs after</span><select id="sleepSel"><option>2</option><option>5</option><option>10</option><option>30</option></select><small>min</small></div>
@@ -128,6 +131,8 @@ button{background:none;border:0;cursor:pointer}
 
 <div class="status"><span id="stLeft"></span><span id="stRight"></span></div>
 
+<script src="vendor/bm-sync.js"></script>
+<script src="bookmarks.js"></script>
 <script>
 {
 const T=window.__TAURI__,invoke=T.core.invoke,listen=T.event.listen;
@@ -135,8 +140,8 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const COLS=['spruce','terra','dusk','ochre','olive','walnut','heather'];
 const ZS=[50,67,75,80,90,100,110,125,150,175,200];
-let S={groups:[{id:1,name:'Work',col:'spruce',open:true},{id:2,name:'Personal',col:'dusk',open:true}],tabs:[],active:null,bookmarks:[],zoom:{},books:[],next:1};
-let settings={tnr:true,claude:false,sleep_minutes:5,theme:'auto'},saved=null,bmQuery='';
+let S={groups:[{id:1,name:'Work',col:'spruce',open:true},{id:2,name:'Personal',col:'dusk',open:true}],tabs:[],active:null,zoom:{},books:[],next:1};
+let settings={tnr:true,claude:false,sleep_minutes:5,theme:'auto',merger:false},saved=null,bmQuery='',mergerState=null;
 const opened=new Set();
 let panelOpen=false,renaming=null;
 
@@ -212,26 +217,26 @@ function render(){
   $('url').value=a?(a.kind==='epub'?a.title:(a.url==='about:blank'?'':a.url)):'';
   $('lock').textContent=a&&a.url.startsWith('https:')?'Secure':(a&&a.kind==='epub'?'Book':'');
   ['backBtn','fwdBtn','reloadBtn','starBtn','zIn','zOut','zVal'].forEach(id=>$(id).disabled=!a);
-  $('starBtn').classList.toggle('on',!!a&&S.bookmarks.some(b=>b.url===a.url));
+  $('starBtn').classList.toggle('on',!!a&&!!BM.findUrl(a.url));
   $('zVal').textContent=(a?(S.zoom[host(a.url)]||100):100)+'%';
   $('claudeBtn').classList.toggle('on',settings.claude);
   applyTheme();
   $('start').hidden=!!a;
   const asleep=S.tabs.filter(t=>t.asleep).length;
   $('stLeft').textContent=`${S.tabs.length} tab${S.tabs.length===1?'':'s'}, ${asleep} asleep. Ads and trackers blocked.`;
-  $('stRight').innerHTML=(settings.claude?'<span class="claudeon">Claude connection on</span>  ':'')+'v1.1';
+  $('stRight').innerHTML=(settings.claude?'<span class="claudeon">Claude connection on</span>  ':'')+'v1.2';
   renderStart();if(panelOpen)renderPanel();
 }
 
 function renderStart(){
-  $('startBm').innerHTML=S.bookmarks.filter(b=>!b.folder||b.folder==='Bookmarks bar'||!S.bookmarks.some(x=>x.folder==='Bookmarks bar')).slice(0,24).map(b=>`<button class="card" data-open="${esc(b.url)}"><b>${esc(b.title)}</b><small>${esc(host(b.url))}</small></button>`).join('')||'<p>Press the star on any page to add it here.</p>';
+  $('startBm').innerHTML=BM.all().filter(b=>!b.folder).slice(0,24).map(b=>`<button class="card" data-open="${esc(b.url)}"><b>${esc(b.title)}</b><small>${esc(host(b.url))}</small></button>`).join('')||'<p>Press the star on any page to add it here.</p>';
   $('startBooks').innerHTML=S.books.map((b,i)=>`<button class="card" data-book="${i}"><b>${esc(b.title)}</b><small>${esc(b.path.split(/[\\/]/).pop())}</small></button>`).join('')||'<p>Open an EPUB or PDF from the menu.</p>';
 }
 
 function renderPanel(){
   const a=act();
   const q=bmQuery.toLowerCase();let lastF=null;
-  const list=S.bookmarks.map((b,i)=>({b,i})).filter(({b})=>!q||(b.title+' '+b.url+' '+(b.folder||'')).toLowerCase().includes(q));
+  const list=BM.all().map(b=>({b,i:b.id})).filter(({b})=>!q||(b.title+' '+b.url+' '+(b.folder||'')).toLowerCase().includes(q));
   $('pBm').innerHTML=list.slice(0,300).map(({b,i})=>{const f=b.folder||'';const head=f!==lastF&&f?`<div class="fold">${esc(f)}</div>`:'';lastF=f;
     return head+`<div class="row" data-open="${esc(b.url)}"><span>${esc(b.title)}</span><small>${esc(host(b.url))}</small><button class="del" data-delbm="${i}" title="Remove">&times;</button></div>`}).join('')
     +(list.length>300?`<p class="empty">${list.length-300} more. Type above to find them.</p>`:'')
@@ -244,6 +249,8 @@ function renderPanel(){
   $('swClaude').classList.toggle('on',settings.claude);
   $('sleepSel').value=String(settings.sleep_minutes);
   $('themeSel').value=settings.theme||'auto';
+  $('swMerger').classList.toggle('on',!!settings.merger);
+  $('mergerNote').textContent=settings.merger?mergerText():'Keeps these bookmarks the same as Chrome, Edge and Brave through the Bookmarks Merger app on this computer.';
 }
 
 function status(msg){$('stLeft').textContent=msg}
@@ -272,7 +279,7 @@ document.addEventListener('click',async e=>{
   const t=el.closest('[data-t]');if(t)return activate(t.dataset.t);
   const g=el.closest('.gname');if(g&&!el.closest('input')){const G=grp(+g.dataset.g);G.open=!G.open;g.parentElement.classList.toggle('closed',!G.open);g.textContent=G.name+(G.open?'':' ('+S.tabs.filter(q=>q.group===G.id).length+')');persist();return}
   if(el.id==='plus'){S.active=null;await invoke('show_tab',{label:'none'});render();$('url').focus();return}
-  const db=el.closest('[data-delbm]');if(db){S.bookmarks.splice(+db.dataset.delbm,1);render();persist();return}
+  const db=el.closest('[data-delbm]');if(db){BM.remove(db.dataset.delbm);return}
   const dg=el.closest('[data-delg]');if(dg){const id=+dg.dataset.delg;S.groups=S.groups.filter(q=>q.id!==id);S.tabs.forEach(q=>{if(q.group===id)q.group=S.groups[0].id});render();persist();return}
   const dk=el.closest('[data-delbook]');if(dk){S.books.splice(+dk.dataset.delbook,1);render();persist();return}
   const o=el.closest('[data-open]');if(o){setPanel(false);const ex=S.tabs.find(q=>q.url===o.dataset.open);return ex?activate(ex.label):newTab(o.dataset.open)}
@@ -306,7 +313,7 @@ $('reloadBtn').onclick=()=>S.active&&invoke('nav',{label:S.active,action:'reload
 $('zIn').onclick=()=>setZoom(ZS.find(z=>z>curZoom())||curZoom());
 $('zOut').onclick=()=>setZoom([...ZS].reverse().find(z=>z<curZoom())||curZoom());
 $('zVal').onclick=()=>setZoom(100);
-$('starBtn').onclick=()=>{const a=act();if(!a)return;const i=S.bookmarks.findIndex(b=>b.url===a.url);if(i>=0)S.bookmarks.splice(i,1);else S.bookmarks.push({title:a.title,url:a.url});render();persist()};
+$('starBtn').onclick=()=>{const a=act();if(!a)return;const b=BM.findUrl(a.url);if(b)BM.remove(b.id);else BM.add(a.title,a.url,[],'bar')};
 $('claudeBtn').onclick=()=>{
   if(!settings.claude){setPanel(true);$('swClaude').scrollIntoView();status('Switch on "Let Claude use a tab" first.');return}
   let cg=S.groups.find(g=>g.name==='Claude');
@@ -338,9 +345,9 @@ $('themeSel').onchange=e=>{settings.theme=e.target.value;saveSettings()};
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(settings.theme==='auto')applyTheme()});
 $('bmFind').addEventListener('input',e=>{bmQuery=e.target.value;renderPanel()});
 function addBookmarks(list,source){
-  const have=new Set(S.bookmarks.map(b=>b.url));let n=0;
-  list.forEach(b=>{if(b.url&&/^https?:/i.test(b.url)&&!have.has(b.url)){have.add(b.url);S.bookmarks.push({title:b.title||host(b.url),url:b.url,folder:b.folder||''});n++}});
-  persist();render();status(n?`${n} bookmarks imported from ${source}.`:`Nothing new to import from ${source}.`);
+  const have=new Set(BM.all().map(b=>b.url));let n=0;
+  list.forEach(b=>{if(b.url&&/^https?:/i.test(b.url)&&!have.has(b.url)){have.add(b.url);BM.add(b.title||host(b.url),b.url,b.folder?b.folder.split(' / '):[],'bar',true);n++}});
+  BM.onChange();status(n?`${n} bookmarks imported from ${source}.`:`Nothing new to import from ${source}.`);
 }
 $('impChrome').onclick=async()=>{
   try{addBookmarks(await invoke('chrome_bookmarks'),'Chrome')}
@@ -354,14 +361,38 @@ $('impFile').onclick=async()=>{
     out.push({title:a.textContent.trim(),url:a.getAttribute('href'),folder:path.filter(f=>!/^(bookmarks bar|bookmarks toolbar|favourites bar|favorites bar|other bookmarks)$/i.test(f)).join(' / ')})});
   addBookmarks(out,'the file');
 };
+// ---- Bookmarks Merger: Lean Browser takes part as one more browser, using the Merger's own connector code.
+const MERGER_TEXT={offline:'Bookmarks Merger is not running on this computer. Start it from its desktop shortcut.',
+  pending_approval:'Connected. Open the dashboard and click Allow next to Lean Browser.',
+  waiting_for_master:'Connected. In the dashboard, click Create master list.',
+  awaiting_approval:'Changes are ready. Approve them in the dashboard.',
+  held:'Paused: many bookmarks disappeared here. Decide in the dashboard.',
+  in_sync:'In sync with your other browsers.',applied:'Changes applied. In sync.',partial:'Some changes could not be applied. It will retry.',error:'The Merger refused the request.'};
+function mergerText(){if(!mergerState)return 'Checking...';const t=MERGER_TEXT[mergerState.status]||mergerState.status;return t+(mergerState.at?' Last check '+new Date(mergerState.at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})+'.':'')}
+// The page may not call local addresses itself, so the app makes the request.
+BMC.post=async body=>JSON.parse(await invoke('merger_post',{body:JSON.stringify(body)}));
+let syncing=false,syncSoon=null;
+async function mergerCycle(){
+  if(!settings.merger||syncing)return;syncing=true;
+  try{const r=await BMC.cycle(BM.api,'Lean Browser',{onApplying:v=>BM.setSilent(v)});mergerState={status:r.status,at:Date.now()};if(r.status==='applied'||r.status==='partial'){render();persist()}}
+  catch(e){mergerState={status:'offline',at:Date.now()}}
+  finally{syncing=false;BM.setSilent(false);if(panelOpen)renderPanel();renderMergerDot()}
+}
+function renderMergerDot(){const el=$('stLeft');if(!settings.merger||!mergerState)return;el.title='Bookmarks Merger: '+mergerText()}
+setInterval(mergerCycle,60000);
+BM.onChange=()=>{render();persist();if(settings.merger){clearTimeout(syncSoon);syncSoon=setTimeout(mergerCycle,30000)}};
+$('swMerger').onclick=()=>{settings.merger=!settings.merger;saveSettings();if(settings.merger){mergerState=null;mergerCycle()}};
+$('mergerDash').onclick=()=>{setPanel(false);const ex=S.tabs.find(q=>q.url.startsWith('http://127.0.0.1:47615'));ex?activate(ex.label):newTab('http://127.0.0.1:47615/')};
 listen('tab-title',({payload:[label,title]})=>{const t=tab(label);if(t&&title&&t.kind!=='epub'){t.title=title;render();persist()}});
 listen('tab-url',({payload:[label,url,state]})=>{const t=tab(label);if(!t)return;t.loading=state==='loading';if(t.kind!=='epub'&&url&&!url.startsWith('tauri:')&&!url.startsWith('http://tauri.localhost')){t.url=url}render();if(state==='done')persist()});
 listen('new-tab',({payload:[from,url]})=>{const f=tab(from);newTab(url,{group:f?f.group:undefined})});
 
 (async()=>{
   settings=await invoke('get_settings');
-  try{const s=JSON.parse(await invoke('load_state'));if(s&&s.tabs)S=Object.assign(S,s)}catch{}
+  try{const s=JSON.parse(await invoke('load_state'));if(s&&typeof s==='object')S=Object.assign(S,s)}catch{}
+  BM.init(S);persist();
   S.tabs.forEach(t=>{t.asleep=true;t.loading=false});
+  if(settings.merger)mergerCycle();
   if(S.active&&tab(S.active))await activate(S.active);else{S.active=null;render()}
 })();
 }
