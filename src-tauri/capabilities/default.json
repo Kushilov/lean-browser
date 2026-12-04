@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Only the browser's own screens (the bar and the book reader) may call the app. Web pages never can.",
+  "webviews": ["chrome", "reader-*"],
+  "permissions": ["core:default", "dialog:default"]
+}

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Book</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f8f5f0,#24211d);--ink:light-dark(#2f2a25,#ece6dd);--mut:light-dark(#6f665c,#a89e91);--line:light-dark(#d9d1c5,#3a352f);--soft:light-dark(#e6e0d6,#2e2a25);--terra:light-dark(#af5e48,#d08a74);--spruce:light-dark(#3f7a75,#6fa8a2)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 "Times New Roman",Times,serif;display:flex;flex-direction:column}
+button,select{font:inherit;color:inherit}
+.top{display:flex;align-items:center;gap:8px;padding:8px 16px;border-bottom:1px solid var(--line);font-size:14px;color:var(--mut);flex-wrap:wrap}
+.top b{color:var(--ink);font-size:15px;margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:50%}
+select{border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:3px 6px;max-width:260px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:none;padding:3px 10px;cursor:pointer}
+.seg button.on{background:var(--soft);color:var(--ink);font-weight:700}
+.wrap{flex:1;display:flex;justify-content:center;min-height:0;padding:16px}
+#view{height:100%;width:100%}
+.foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 16px 10px;font-size:14px;color:var(--mut)}
+.foot button{border:1px solid var(--line);background:none;border-radius:8px;padding:5px 16px;cursor:pointer}
+.foot button:hover{background:var(--soft)}
+.prog{flex:1;height:3px;background:var(--line);border-radius:2px;max-width:420px}
+.prog i{display:block;height:100%;width:0;background:var(--terra);border-radius:2px}
+.msg{margin:auto;color:var(--mut);font-size:17px;text-align:center;max-width:40ch}
+</style>
+</head>
+<body>
+<div class="top"><b id="title">Opening book</b>
+  <select id="toc" aria-label="Chapter"></select>
+  <div class="seg" id="width" title="Page width"><button data-w="narrow">Narrow</button><button data-w="medium">Medium</button><button data-w="full">Full</button></div>
+  <div class="seg" title="Text size"><button id="aMinus">A&minus;</button><button id="aPlus">A+</button></div>
+</div>
+<div class="wrap"><div id="view"><p class="msg" id="msg">Opening book.</p></div></div>
+<div class="foot"><button id="prev">Previous</button><span id="pos"></span><span class="prog"><i id="bar"></i></span><button id="next">Next</button></div>
+<script src="vendor/jszip.min.js"></script>
+<script src="vendor/epub.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const path=decodeURIComponent(location.hash.slice(1).replace(/\+/g,' '));
+const key='book:'+path;
+const prefs=(()=>{try{return JSON.parse(localStorage.getItem('reader-prefs'))||{}}catch{return {}}})();
+let width=prefs.width||'medium',size=prefs.size||110;
+const WIDTHS={narrow:'680px',medium:'960px',full:'100%'};
+const dark=matchMedia('(prefers-color-scheme: dark)').matches;
+function savePrefs(){try{localStorage.setItem('reader-prefs',JSON.stringify({width,size}))}catch{}}
+
+(async()=>{
+  let buf;
+  try{buf=await window.__TAURI__.core.invoke('read_book',{path})}
+  catch(e){$('msg').textContent='This book could not be opened. '+e;return}
+  $('view').innerHTML='';
+  const book=ePub(buf);
+  const rend=book.renderTo('view',{width:'100%',height:'100%',flow:'paginated',spread:'auto',minSpreadWidth:900,allowScriptedContent:false});
+  rend.themes.default({
+    'body':{'font-family':'"Times New Roman",Times,serif !important','color':dark?'#ece6dd':'#2f2a25','background':'transparent','text-align':'justify','line-height':'1.6'},
+    'p,div,span,li':{'font-family':'"Times New Roman",Times,serif !important'},
+    'a':{'color':dark?'#6fa8a2':'#3f7a75'}
+  });
+  const applyWidth=()=>{$('view').style.maxWidth=WIDTHS[width];document.querySelectorAll('#width button').forEach(b=>b.classList.toggle('on',b.dataset.w===width));rend.resize()};
+  const applySize=()=>rend.themes.fontSize(size+'%');
+  applyWidth();applySize();
+  let start;try{start=localStorage.getItem(key)||undefined}catch{}
+  await rend.display(start);
+  book.loaded.metadata.then(m=>{$('title').textContent=m.title||'Book';document.title=m.title||'Book'});
+  book.loaded.navigation.then(nav=>{
+    const items=[];const walk=(list,d)=>list.forEach(i=>{items.push({href:i.href,label:' '.repeat(d*3)+i.label.trim()});if(i.subitems)walk(i.subitems,d+1)});
+    walk(nav.toc,0);
+    $('toc').innerHTML='<option value="">Contents</option>'+items.map(i=>`<option value="${i.href.replace(/"/g,'&quot;')}">${i.label.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}</option>`).join('');
+  });
+  book.ready.then(()=>book.locations.generate(1600)).then(()=>update(rend.currentLocation()));
+  function update(loc){
+    if(!loc||!loc.start)return;
+    try{localStorage.setItem(key,loc.start.cfi)}catch{}
+    const pct=book.locations.length()?Math.round(book.locations.percentageFromCfi(loc.start.cfi)*100):null;
+    $('pos').textContent=pct==null?'':pct+'% read';$('bar').style.width=(pct||0)+'%';
+  }
+  rend.on('relocated',update);
+  $('prev').onclick=()=>rend.prev();$('next').onclick=()=>rend.next();
+  $('toc').onchange=e=>{if(e.target.value)rend.display(e.target.value)};
+  $('width').onclick=e=>{const b=e.target.closest('[data-w]');if(b){width=b.dataset.w;applyWidth();savePrefs()}};
+  $('aMinus').onclick=()=>{size=Math.max(70,size-10);applySize();savePrefs()};
+  $('aPlus').onclick=()=>{size=Math.min(200,size+10);applySize();savePrefs()};
+  const keys=e=>{if(e.key==='ArrowRight'||e.key==='PageDown'||e.key===' ')rend.next();if(e.key==='ArrowLeft'||e.key==='PageUp')rend.prev()};
+  document.addEventListener('keydown',keys);rend.on('keydown',keys);
+  addEventListener('resize',()=>rend.resize());
+})();
+}
+</script>
+</body>
+</html>

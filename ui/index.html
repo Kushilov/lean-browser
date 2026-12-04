@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Lean Browser</title>
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f8f5f0,#24211d);--bar:light-dark(#efebe4,#1d1b18);--ink:light-dark(#2f2a25,#ece6dd);--mut:light-dark(#6f665c,#a89e91);
+--line:light-dark(#d9d1c5,#3a352f);--soft:light-dark(#e6e0d6,#2e2a25);--spruce:light-dark(#3f7a75,#6fa8a2);--terra:light-dark(#af5e48,#d08a74);
+--dusk:light-dark(#5b7895,#8fa9c4);--heather:light-dark(#8a7a96,#ad9fb8);--ochre:light-dark(#b8903f,#d4b06a);--olive:light-dark(#7b7d45,#a8aa6c);--walnut:light-dark(#7a5a43,#b08c70)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 "Times New Roman",Times,serif;overflow:hidden;user-select:none}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer}
+.bar{height:46px;display:flex;align-items:center;gap:4px;padding:0 8px;background:var(--bar)}
+.ib{width:34px;height:34px;border-radius:8px;display:grid;place-items:center;color:var(--mut);flex:none}
+.ib:hover{background:var(--soft);color:var(--ink)}
+.ib.on{color:var(--terra)}
+.ib:disabled{opacity:.35;cursor:default}
+.ib svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.addr{flex:1;display:flex;align-items:center;gap:8px;height:34px;background:var(--bg);border:1px solid var(--line);border-radius:17px;padding:0 12px}
+.addr:focus-within{border-color:var(--spruce)}
+.addr input{flex:1;border:0;background:none;outline:none;font-size:15px;user-select:text}
+.lock{font-size:13px;color:var(--mut);white-space:nowrap}
+.zoom{display:flex;align-items:center;border:1px solid var(--line);border-radius:17px;height:34px;flex:none}
+.zoom .ib{width:28px;height:30px}
+.zv{font-size:13px;min-width:44px;color:var(--mut);font-variant-numeric:tabular-nums}
+.tabs{height:40px;display:flex;align-items:center;gap:4px;padding:0 8px;border-bottom:1px solid var(--line);background:var(--bar);overflow-x:auto;scrollbar-width:none}
+.grp{display:flex;align-items:center;gap:3px;padding:3px;border-radius:10px;background:color-mix(in srgb,var(--c) 13%,transparent);flex:none}
+.gname{font-weight:700;font-size:13px;color:var(--c);padding:4px 8px;border-radius:7px;white-space:nowrap}
+.gname:hover{background:color-mix(in srgb,var(--c) 20%,transparent)}
+.gname input{width:110px;border:1px solid var(--line);border-radius:5px;background:var(--bg);padding:0 4px;font-weight:700}
+.grp.closed .tab{display:none}
+.tab{display:flex;align-items:center;gap:6px;max-width:200px;height:28px;padding:0 4px 0 9px;border-radius:7px;font-size:14px;white-space:nowrap;flex:none;cursor:pointer}
+.tab span{overflow:hidden;text-overflow:ellipsis}
+.tab:hover{background:var(--soft)}
+.tab.act{background:var(--bg);box-shadow:0 0 0 1px var(--line)}
+.tab.zz{color:var(--mut);font-style:italic}
+.tab .x{width:20px;height:20px;border-radius:5px;display:grid;place-items:center;color:var(--mut);font-size:15px;flex:none}
+.tab .x:hover{background:var(--line)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--c);flex:none}
+.zz .dot{background:none;box-shadow:inset 0 0 0 1.5px var(--mut)}
+.loading .dot{animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.25}}
+.addtab{color:var(--mut);font-size:20px;width:28px;height:28px;border-radius:7px;flex:none}
+.addtab:hover{background:var(--soft);color:var(--ink)}
+.status{position:fixed;left:0;right:0;bottom:0;height:26px;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 12px;border-top:1px solid var(--line);background:var(--bar);font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden}
+.status b{color:var(--ink)}
+.claudeon{color:var(--heather);font-weight:700}
+.start{position:fixed;top:86px;bottom:26px;left:0;right:0;overflow:auto;padding:40px max(4vw,24px)}
+.start h1{font-size:30px;margin:0 0 6px;font-weight:700}
+.start p{color:var(--mut);margin:0 0 24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;max-width:1200px}
+.card{border:1px solid var(--line);border-radius:10px;padding:12px 14px;text-align:left;background:var(--bg)}
+.card:hover{border-color:var(--spruce)}
+.card b{display:block;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card small{color:var(--mut);font-size:13px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.start h2{font-size:20px;margin:28px 0 10px}
+.panel{position:fixed;top:86px;bottom:26px;left:0;width:300px;max-width:86vw;background:var(--bg);border-right:1px solid var(--line);padding:14px;overflow:auto;z-index:3;display:none}
+.panel.open{display:block}
+.panel h3{font-size:15px;margin:16px 0 6px;color:var(--mut)}
+.panel h3:first-child{margin-top:0}
+.row{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:6px 8px;border-radius:7px;font-size:15px}
+.row:hover{background:var(--soft)}
+.row span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row small{color:var(--mut);font-size:13px}
+.row .del{visibility:hidden;color:var(--mut);padding:0 4px}
+.row:hover .del{visibility:visible}
+.link{color:var(--spruce);font-size:14px;padding:6px 8px}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:7px 8px;border-radius:7px;font-size:15px;text-align:left}
+.sw:hover{background:var(--soft)}
+.sw i{width:34px;height:20px;border-radius:10px;background:var(--line);position:relative;flex:none}
+.sw i::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--bg);transition:left .15s}
+.sw.on i{background:var(--spruce)}
+.sw.on i::after{left:17px}
+.note{font-size:13px;color:var(--mut);margin:4px 8px 8px}
+.panel select{border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:2px 6px}
+.restart{display:none;margin:8px;padding:6px 12px;border-radius:8px;background:var(--spruce);color:#fff}
+.restart.show{display:inline-block}
+.empty{color:var(--mut);font-size:14px;padding:4px 8px}
+</style>
+</head>
+<body>
+<div class="bar">
+  <button class="ib" id="menuBtn" title="Bookmarks, groups, books and settings"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+  <button class="ib" id="backBtn" title="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <button class="ib" id="fwdBtn" title="Forward"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  <button class="ib" id="reloadBtn" title="Reload"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button>
+  <div class="addr"><span class="lock" id="lock"></span><input id="url" placeholder="Search or type a web address" spellcheck="false"></div>
+  <div class="zoom"><button class="ib" id="zOut" title="Zoom out"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button><button class="zv" id="zVal" title="Reset zoom">100%</button><button class="ib" id="zIn" title="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button></div>
+  <button class="ib" id="starBtn" title="Bookmark this page"><svg viewBox="0 0 24 24"><path d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1 6.2L12 17.4 6.5 20.3l1-6.2L3 9.7l6.2-.9z"/></svg></button>
+  <button class="ib" id="claudeBtn" title="Open a tab for Claude"><svg viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/></svg></button>
+</div>
+<div class="tabs" id="tabs"></div>
+
+<div class="start" id="start">
+  <h1>Lean Browser</h1>
+  <p>Type in the bar above to search or open a site.</p>
+  <h2>Bookmarks</h2><div class="grid" id="startBm"></div>
+  <h2>Books</h2><div class="grid" id="startBooks"></div>
+</div>
+
+<aside class="panel" id="panel">
+  <h3>Bookmarks</h3><div id="pBm"></div>
+  <h3>Tab groups</h3><div id="pGroups"></div>
+  <div class="row" id="moveRow"><span>Move this tab to</span><select id="moveSel"></select></div>
+  <button class="link" id="addGroup">+ New group</button>
+  <h3>Books</h3><div id="pBooks"></div>
+  <button class="link" id="openBook">+ Open a book (EPUB or PDF)</button>
+  <h3>Settings</h3>
+  <button class="sw" id="swTnr">Show websites in Times New Roman<i></i></button>
+  <button class="sw" id="swClaude">Let Claude use a tab<i></i></button>
+  <p class="note">While this is on, programs on this computer can control the Claude tab. Turn it off when Claude is not working for you.</p>
+  <div class="row"><span>Sleep unseen tabs after</span><select id="sleepSel"><option>2</option><option>5</option><option>10</option><option>30</option></select><small>min</small></div>
+  <button class="restart" id="restartBtn">Restart to apply</button>
+</aside>
+
+<div class="status"><span id="stLeft"></span><span id="stRight"></span></div>
+
+<script>
+{
+const T=window.__TAURI__,invoke=T.core.invoke,listen=T.event.listen;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const COLS=['spruce','terra','dusk','ochre','olive','walnut','heather'];
+const ZS=[50,67,75,80,90,100,110,125,150,175,200];
+let S={groups:[{id:1,name:'Work',col:'spruce',open:true},{id:2,name:'Personal',col:'dusk',open:true}],tabs:[],active:null,bookmarks:[],zoom:{},books:[],next:1};
+let settings={tnr:true,claude:false,sleep_minutes:5},saved=null;
+const opened=new Set();
+let panelOpen=false,renaming=null;
+
+const tab=l=>S.tabs.find(t=>t.label===l);
+const act=()=>tab(S.active);
+const host=u=>{try{return new URL(u).hostname}catch{return ''}};
+const grp=id=>S.groups.find(g=>g.id===id)||S.groups[0];
+let saveTimer;function persist(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>invoke('save_state',{json:JSON.stringify(S)}),400)}
+
+function toUrl(q){
+  q=q.trim();if(!q)return null;
+  if(/^[a-z]+:\/\//i.test(q)||q.startsWith('about:'))return q;
+  if(/^[^\s]+\.[a-z]{2,}(\/|$|:)/i.test(q)||q.startsWith('localhost'))return 'https://'+q;
+  return 'https://duckduckgo.com/?q='+encodeURIComponent(q);
+}
+
+async function newTab(url,opts={}){
+  const kind=opts.kind||'web';
+  const n=S.next++;
+  const label=(kind==='epub'?'reader-':'tab-')+n;
+  const g=opts.group??(act()?act().group:S.groups[0].id);
+  S.tabs.push({label,url,title:opts.title||host(url)||'New tab',group:g,kind,path:opts.path||null,asleep:true,seen:Date.now()});
+  grp(g).open=true;
+  await activate(label);
+}
+
+async function wake(t){
+  if(opened.has(t.label))return;
+  opened.add(t.label);
+  try{await invoke('open_tab',{label:t.label,url:t.kind==='epub'?t.path:t.url,active:true})}
+  catch(e){opened.delete(t.label);status('Could not open: '+e);return}
+  t.asleep=false;
+  const z=S.zoom[host(t.url)];if(z&&t.kind!=='epub')invoke('set_zoom',{label:t.label,zoom:z/100});
+}
+
+async function activate(label){
+  const t=tab(label);
+  S.active=t?label:null;
+  if(t){t.seen=Date.now();await wake(t);await invoke('show_tab',{label})}
+  else await invoke('show_tab',{label:'none'});
+  render();persist();
+}
+
+async function closeTab(label){
+  const i=S.tabs.findIndex(t=>t.label===label);if(i<0)return;
+  if(opened.has(label)){await invoke('close_tab',{label});opened.delete(label)}
+  S.tabs.splice(i,1);
+  if(S.active===label){const n=S.tabs[i]||S.tabs[i-1];await activate(n?n.label:null)}else{render();persist()}
+}
+
+async function sleepTab(t){
+  if(!opened.has(t.label))return;
+  await invoke('close_tab',{label:t.label});opened.delete(t.label);t.asleep=true;
+}
+
+setInterval(()=>{
+  const lim=settings.sleep_minutes*60000,now=Date.now();
+  S.tabs.forEach(t=>{if(t.label!==S.active&&t.kind!=='claude'&&!t.asleep&&now-t.seen>lim)sleepTab(t).then(render)});
+},30000);
+
+function setPanel(o){panelOpen=o;$('panel').classList.toggle('open',o);invoke('set_panel',{open:o});if(o)renderPanel()}
+
+function render(){
+  const a=act();
+  $('tabs').innerHTML=S.groups.map(g=>{
+    const ts=S.tabs.filter(t=>t.group===g.id);
+    if(!ts.length&&!(a&&a.group===g.id))return '';
+    const name=renaming===g.id?`<input id="renIn" value="${esc(g.name)}">`:esc(g.name)+(g.open?'':' ('+ts.length+')');
+    return `<div class="grp ${g.open?'':'closed'}" style="--c:var(--${g.col})"><button class="gname" data-g="${g.id}" title="Click to fold. Double-click or right-click to rename.">${name}</button>${ts.map(t=>
+      `<div class="tab ${t.label===S.active?'act':''} ${t.asleep?'zz':''} ${t.loading?'loading':''}" data-t="${esc(t.label)}" title="${esc(t.title)}${t.asleep?' (asleep)':''}"><i class="dot"></i><span>${esc(t.kind==='claude'?'Claude: '+t.title:t.title)}</span><button class="x" data-x="${esc(t.label)}" title="Close">&times;</button></div>`).join('')}</div>`;
+  }).join('')+'<button class="addtab" id="plus" title="New tab">+</button>';
+  if(renaming){const i=$('renIn');i.focus();i.select()}
+  $('url').value=a?(a.kind==='epub'?a.title:(a.url==='about:blank'?'':a.url)):'';
+  $('lock').textContent=a&&a.url.startsWith('https:')?'Secure':(a&&a.kind==='epub'?'Book':'');
+  ['backBtn','fwdBtn','reloadBtn','starBtn','zIn','zOut','zVal'].forEach(id=>$(id).disabled=!a);
+  $('starBtn').classList.toggle('on',!!a&&S.bookmarks.some(b=>b.url===a.url));
+  $('zVal').textContent=(a?(S.zoom[host(a.url)]||100):100)+'%';
+  $('claudeBtn').classList.toggle('on',settings.claude);
+  $('start').hidden=!!a;
+  const asleep=S.tabs.filter(t=>t.asleep).length;
+  $('stLeft').textContent=`${S.tabs.length} tab${S.tabs.length===1?'':'s'}, ${asleep} asleep. Ads and trackers blocked.`;
+  $('stRight').innerHTML=(settings.claude?'<span class="claudeon">Claude connection on</span>  ':'')+'v1.0';
+  renderStart();if(panelOpen)renderPanel();
+}
+
+function renderStart(){
+  $('startBm').innerHTML=S.bookmarks.map(b=>`<button class="card" data-open="${esc(b.url)}"><b>${esc(b.title)}</b><small>${esc(host(b.url))}</small></button>`).join('')||'<p>Press the star on any page to add it here.</p>';
+  $('startBooks').innerHTML=S.books.map((b,i)=>`<button class="card" data-book="${i}"><b>${esc(b.title)}</b><small>${esc(b.path.split(/[\\/]/).pop())}</small></button>`).join('')||'<p>Open an EPUB or PDF from the menu.</p>';
+}
+
+function renderPanel(){
+  const a=act();
+  $('pBm').innerHTML=S.bookmarks.map((b,i)=>`<div class="row" data-open="${esc(b.url)}"><span>${esc(b.title)}</span><small>${esc(host(b.url))}</small><button class="del" data-delbm="${i}" title="Remove">&times;</button></div>`).join('')||'<p class="empty">No bookmarks yet.</p>';
+  $('pGroups').innerHTML=S.groups.map(g=>`<div class="row" data-pg="${g.id}"><i class="dot" style="--c:var(--${g.col})"></i><span>${esc(g.name)}</span><small>${S.tabs.filter(t=>t.group===g.id).length} tabs</small>${S.groups.length>1?`<button class="del" data-delg="${g.id}" title="Remove group (tabs move to the first group)">&times;</button>`:''}</div>`).join('');
+  $('moveRow').hidden=!a;
+  $('moveSel').innerHTML=S.groups.map(g=>`<option value="${g.id}" ${a&&a.group===g.id?'selected':''}>${esc(g.name)}</option>`).join('');
+  $('pBooks').innerHTML=S.books.map((b,i)=>`<div class="row" data-book="${i}"><span>${esc(b.title)}</span><small>${b.kind.toUpperCase()}</small><button class="del" data-delbook="${i}" title="Remove from list">&times;</button></div>`).join('')||'<p class="empty">No books yet.</p>';
+  $('swTnr').classList.toggle('on',settings.tnr);
+  $('swClaude').classList.toggle('on',settings.claude);
+  $('sleepSel').value=String(settings.sleep_minutes);
+}
+
+function status(msg){$('stLeft').textContent=msg}
+
+async function openBook(b){
+  const ex=S.tabs.find(t=>t.path===b.path);
+  if(ex)return activate(ex.label);
+  let rg=S.groups.find(g=>g.name==='Reading');
+  if(!rg){rg={id:Date.now(),name:'Reading',col:'heather',open:true};S.groups.push(rg)}
+  if(b.kind==='epub')return newTab('about:blank',{kind:'epub',path:b.path,title:b.title,group:rg.id});
+  const u=await invoke('file_url',{path:b.path});
+  newTab(u,{kind:'pdf',path:b.path,title:b.title,group:rg.id});
+}
+
+function setZoom(z){const a=act();if(!a)return;const h=host(a.url);if(z===100)delete S.zoom[h];else S.zoom[h]=z;invoke('set_zoom',{label:a.label,zoom:z/100});render();persist()}
+const curZoom=()=>{const a=act();return a?(S.zoom[host(a.url)]||100):100};
+
+async function saveSettings(){
+  const restart=await invoke('set_settings',{settings});
+  $('restartBtn').classList.toggle('show',restart);render();
+}
+
+document.addEventListener('click',async e=>{
+  const el=e.target;
+  const x=el.closest('[data-x]');if(x){e.stopPropagation();return closeTab(x.dataset.x)}
+  const t=el.closest('[data-t]');if(t)return activate(t.dataset.t);
+  const g=el.closest('.gname');if(g&&!el.closest('input')){const G=grp(+g.dataset.g);G.open=!G.open;g.parentElement.classList.toggle('closed',!G.open);g.textContent=G.name+(G.open?'':' ('+S.tabs.filter(q=>q.group===G.id).length+')');persist();return}
+  if(el.id==='plus'){S.active=null;await invoke('show_tab',{label:'none'});render();$('url').focus();return}
+  const db=el.closest('[data-delbm]');if(db){S.bookmarks.splice(+db.dataset.delbm,1);render();persist();return}
+  const dg=el.closest('[data-delg]');if(dg){const id=+dg.dataset.delg;S.groups=S.groups.filter(q=>q.id!==id);S.tabs.forEach(q=>{if(q.group===id)q.group=S.groups[0].id});render();persist();return}
+  const dk=el.closest('[data-delbook]');if(dk){S.books.splice(+dk.dataset.delbook,1);render();persist();return}
+  const o=el.closest('[data-open]');if(o){setPanel(false);const ex=S.tabs.find(q=>q.url===o.dataset.open);return ex?activate(ex.label):newTab(o.dataset.open)}
+  const bk=el.closest('[data-book]');if(bk){setPanel(false);return openBook(S.books[+bk.dataset.book])}
+  const pg=el.closest('[data-pg]');if(pg){const ts=S.tabs.filter(q=>q.group===+pg.dataset.pg);grp(+pg.dataset.pg).open=true;setPanel(false);return ts[0]?activate(ts[0].label):render()}
+});
+const renameAt=e=>{const g=document.elementFromPoint(e.clientX,e.clientY)?.closest('.gname');if(g){e.preventDefault();renaming=+g.dataset.g;render()}};
+document.addEventListener('dblclick',renameAt);document.addEventListener('contextmenu',renameAt);
+document.addEventListener('keydown',e=>{
+  if(e.target.id==='renIn'){if(e.key==='Enter'||e.key==='Escape'){if(e.key==='Enter'&&e.target.value.trim())grp(renaming).name=e.target.value.trim();renaming=null;render();persist()}return}
+  if(e.ctrlKey&&(e.key==='='||e.key==='+')){e.preventDefault();$('zIn').click()}
+  else if(e.ctrlKey&&e.key==='-'){e.preventDefault();$('zOut').click()}
+  else if(e.ctrlKey&&e.key==='0'){e.preventDefault();setZoom(100)}
+  else if(e.ctrlKey&&e.key.toLowerCase()==='t'){e.preventDefault();$('plus').click()}
+  else if(e.ctrlKey&&e.key.toLowerCase()==='w'){e.preventDefault();if(S.active)closeTab(S.active)}
+  else if(e.ctrlKey&&e.key.toLowerCase()==='l'){e.preventDefault();$('url').select()}
+});
+document.addEventListener('focusout',e=>{if(e.target.id==='renIn'){renaming=null;render()}});
+
+$('url').addEventListener('keydown',async e=>{
+  if(e.key!=='Enter')return;const u=toUrl($('url').value);if(!u)return;
+  const a=act();$('url').blur();
+  if(a&&a.kind!=='epub'&&a.kind!=='pdf'){a.url=u;await invoke('go',{label:a.label,url:u});render();persist()}
+  else newTab(u);
+});
+$('url').addEventListener('focus',()=>setTimeout(()=>$('url').select(),0));
+$('menuBtn').onclick=()=>setPanel(!panelOpen);
+$('backBtn').onclick=()=>S.active&&invoke('nav',{label:S.active,action:'back'});
+$('fwdBtn').onclick=()=>S.active&&invoke('nav',{label:S.active,action:'forward'});
+$('reloadBtn').onclick=()=>S.active&&invoke('nav',{label:S.active,action:'reload'});
+$('zIn').onclick=()=>setZoom(ZS.find(z=>z>curZoom())||curZoom());
+$('zOut').onclick=()=>setZoom([...ZS].reverse().find(z=>z<curZoom())||curZoom());
+$('zVal').onclick=()=>setZoom(100);
+$('starBtn').onclick=()=>{const a=act();if(!a)return;const i=S.bookmarks.findIndex(b=>b.url===a.url);if(i>=0)S.bookmarks.splice(i,1);else S.bookmarks.push({title:a.title,url:a.url});render();persist()};
+$('claudeBtn').onclick=()=>{
+  if(!settings.claude){setPanel(true);$('swClaude').scrollIntoView();status('Switch on "Let Claude use a tab" first.');return}
+  let cg=S.groups.find(g=>g.name==='Claude');
+  if(!cg){cg={id:Date.now(),name:'Claude',col:'heather',open:true};S.groups.push(cg)}
+  newTab('about:blank',{kind:'claude',title:'waiting for Claude',group:cg.id});
+};
+$('addGroup').onclick=()=>{const used=S.groups.map(g=>g.col);const col=COLS.find(c=>!used.includes(c))||COLS[S.groups.length%COLS.length];const g={id:Date.now(),name:'New group',col,open:true};S.groups.push(g);renaming=g.id;setPanel(false);render();persist()};
+$('moveSel').onchange=e=>{const a=act();if(a){a.group=+e.target.value;grp(a.group).open=true;render();persist()}};
+$('openBook').onclick=async()=>{
+  const path=await invoke('pick_book');if(!path)return;
+  const kind=path.toLowerCase().endsWith('.epub')?'epub':'pdf';
+  const title=path.split(/[\\/]/).pop().replace(/\.(epub|pdf)$/i,'');
+  let b=S.books.find(q=>q.path===path);if(!b){b={path,title,kind};S.books.unshift(b)}
+  setPanel(false);openBook(b);
+};
+$('swTnr').onclick=()=>{settings.tnr=!settings.tnr;saveSettings()};
+$('swClaude').onclick=()=>{settings.claude=!settings.claude;saveSettings()};
+$('sleepSel').onchange=e=>{settings.sleep_minutes=+e.target.value;saveSettings()};
+$('restartBtn').onclick=async()=>{await invoke('save_state',{json:JSON.stringify(S)});invoke('restart')};
+
+listen('tab-title',({payload:[label,title]})=>{const t=tab(label);if(t&&title&&t.kind!=='epub'){t.title=title;render();persist()}});
+listen('tab-url',({payload:[label,url,state]})=>{const t=tab(label);if(!t)return;t.loading=state==='loading';if(t.kind!=='epub'&&url&&!url.startsWith('tauri:')&&!url.startsWith('http://tauri.localhost')){t.url=url}render();if(state==='done')persist()});
+listen('new-tab',({payload:[from,url]})=>{const f=tab(from);newTab(url,{group:f?f.group:undefined})});
+
+(async()=>{
+  settings=await invoke('get_settings');
+  try{const s=JSON.parse(await invoke('load_state'));if(s&&s.tabs)S=Object.assign(S,s)}catch{}
+  S.tabs.forEach(t=>{t.asleep=true;t.loading=false});
+  if(S.active&&tab(S.active))await activate(S.active);else{S.active=null;render()}
+})();
+}
+</script>
+</body>
+</html>
