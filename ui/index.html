@@ -101,6 +101,8 @@ button{background:none;border:0;cursor:pointer}
 .bk .cov b{font-size:13px;line-height:1.2;overflow:hidden;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical}
 .bk .cov small{font-size:10px;opacity:.85;letter-spacing:.04em}
 .bk span{font-size:14px;line-height:1.25;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.icons>.sub{grid-column:1/-1;font-size:17px;font-weight:700;margin:18px 0 2px}
+.icons>.sub:first-child{margin-top:0}
 .icons>p,.shelf>p{grid-column:1/-1;color:var(--mut);margin:0}
 .card{border:1px solid var(--line);border-radius:10px;padding:12px 14px;text-align:left;background:var(--bg)}
 .card:hover{border-color:var(--spruce)}
@@ -274,7 +276,7 @@ function render(){
   $('start').hidden=!!a;
   const asleep=S.tabs.filter(t=>t.asleep).length;
   $('stLeft').textContent=`${S.tabs.length} tab${S.tabs.length===1?'':'s'}, ${asleep} asleep. Ads and trackers blocked.`;
-  $('stRight').innerHTML=(settings.claude?'<span class="claudeon">Claude connection on</span>  ':'')+'v1.6';
+  $('stRight').innerHTML=(settings.claude?'<span class="claudeon">Claude connection on</span>  ':'')+'v1.6.1';
   renderStart();if(panelOpen)renderPanel();
 }
 
@@ -341,7 +343,9 @@ function renderStart(){
     $('crumb').innerHTML=f.id==='1'?'':`<button data-folder="${esc(f.parent&&f.parent!=='0'?f.parent:'1')}" data-back="1">&larr; Back</button><b>${esc(f.title)}</b>`;
   }
   $('startBm').dataset.box=f?f.id:'';
-  $('startBm').innerHTML=items.map(tile).join('')||`<p>${q?'No match.':f.id==='1'?`No bookmarks in ${esc(G.name)} yet. Press the star on a page, or right-click an icon in another group and move it here.`:'This folder is empty.'}</p>`;
+  // Links first, then the folders on their own row.
+  const links=items.filter(it=>!it.folder),folders=items.filter(it=>it.folder);
+  $('startBm').innerHTML=links.map(tile).join('')+(folders.length?`<div class="sub">Folders</div>`+folders.map(tile).join(''):'')||`<p>${q?'No match.':f.id==='1'?`No bookmarks in ${esc(G.name)} yet. Press the star on a page, or right-click an icon in another group and move it here.`:'This folder is empty.'}</p>`;
   $('startBooks').innerHTML=S.books.map((b,i)=>`<button class="bk" draggable="true" data-book="${i}" title="${esc(b.title)}"><div class="cov" style="background:${tileCol(b.path)}">${b.cover?`<img alt="" draggable="false" src="${esc(b.cover)}">`:`<b>${esc(b.title)}</b><small>${b.kind.toUpperCase()}</small>`}</div><span>${esc(b.title)}</span></button>`).join('')||'<p>Add an EPUB or PDF with the button above.</p>';
   S.books.forEach(b=>{if(b.kind==='epub'&&b.cover===undefined)makeCover(b)});
 }
