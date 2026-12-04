@@ -40,12 +40,75 @@ struct Ui {
     launch: Option<String>,
 }
 
-/// The first PDF or EPUB on a command line (how File Explorer hands us a file).
+/// The first web address, or PDF, EPUB or web page file, on a command line
+/// (how Windows hands us a link when Lean Browser is the default browser, or a file from File Explorer).
 fn doc_arg(argv: &[String]) -> Option<String> {
     argv.iter().skip(1).find(|a| {
         let l = a.to_lowercase();
-        (l.ends_with(".pdf") || l.ends_with(".epub")) && std::path::Path::new(a.as_str()).is_file()
+        l.starts_with("http://") || l.starts_with("https://")
+            || ([".pdf", ".epub", ".htm", ".html"].iter().any(|e| l.ends_with(e)) && std::path::Path::new(a.as_str()).is_file())
     }).cloned()
+}
+
+const REG_APP: &str = "Lean Browser";
+const REG_KEY: &str = r"Software\Clients\StartMenuInternet\LeanBrowser";
+
+/// Registers Lean Browser with Windows as a web browser (for this user only), then opens
+/// its page in Settings > Default apps, where Windows lets only the user make it the default.
+#[tauri::command]
+fn make_default() -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().into_owned();
+        let open = format!("\"{exe}\" \"%1\"");
+        let icon = format!("{exe},0");
+        let cu = RegKey::predef(HKEY_CURRENT_USER);
+        let e = |r: std::io::Result<()>| r.map_err(|e| e.to_string());
+        for (prog, what) in [("LeanBrowserURL", "Lean Browser link"), ("LeanBrowserHTML", "Lean Browser web page")] {
+            let (k, _) = cu.create_subkey(format!(r"Software\Classes\{prog}")).map_err(|e| e.to_string())?;
+            e(k.set_value("", &what))?;
+            if prog == "LeanBrowserURL" { e(k.set_value("URL Protocol", &""))?; }
+            e(cu.create_subkey(format!(r"Software\Classes\{prog}\DefaultIcon")).map_err(|e| e.to_string())?.0.set_value("", &icon))?;
+            e(cu.create_subkey(format!(r"Software\Classes\{prog}\shell\open\command")).map_err(|e| e.to_string())?.0.set_value("", &open))?;
+        }
+        let (app, _) = cu.create_subkey(REG_KEY).map_err(|e| e.to_string())?;
+        e(app.set_value("", &REG_APP))?;
+        e(cu.create_subkey(format!(r"{REG_KEY}\DefaultIcon")).map_err(|e| e.to_string())?.0.set_value("", &icon))?;
+        e(cu.create_subkey(format!(r"{REG_KEY}\shell\open\command")).map_err(|e| e.to_string())?.0.set_value("", &format!("\"{exe}\"")))?;
+        let (cap, _) = cu.create_subkey(format!(r"{REG_KEY}\Capabilities")).map_err(|e| e.to_string())?;
+        e(cap.set_value("ApplicationName", &REG_APP))?;
+        e(cap.set_value("ApplicationDescription", &"A light, quiet browser"))?;
+        e(cap.set_value("ApplicationIcon", &icon))?;
+        let (urls, _) = cap.create_subkey("URLAssociations").map_err(|e| e.to_string())?;
+        e(urls.set_value("http", &"LeanBrowserURL"))?;
+        e(urls.set_value("https", &"LeanBrowserURL"))?;
+        let (files, _) = cap.create_subkey("FileAssociations").map_err(|e| e.to_string())?;
+        e(files.set_value(".htm", &"LeanBrowserHTML"))?;
+        e(files.set_value(".html", &"LeanBrowserHTML"))?;
+        let (reg, _) = cu.create_subkey(r"Software\RegisteredApplications").map_err(|e| e.to_string())?;
+        e(reg.set_value(REG_APP, &format!(r"{REG_KEY}\Capabilities")))?;
+        std::process::Command::new("explorer.exe")
+            .arg("ms-settings:defaultapps?registeredAppUser=Lean%20Browser")
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// True when Windows opens https links with Lean Browser.
+#[tauri::command]
+fn is_default() -> bool {
+    #[cfg(windows)]
+    {
+        use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+        let k = RegKey::predef(HKEY_CURRENT_USER)
+            .open_subkey(r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice");
+        if let Ok(k) = k {
+            return k.get_value::<String, _>("ProgId").map(|p| p == "LeanBrowserURL").unwrap_or(false);
+        }
+    }
+    false
 }
 
 #[tauri::command]
@@ -506,7 +569,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             open_tab, show_tab, close_tab, go, nav, set_zoom, set_panel, load_state, save_state,
             get_settings, set_settings, restart, pick_book, file_url, read_book,
-            chrome_bookmarks, pick_bookmarks_file, merger_post, launch_file
+            chrome_bookmarks, pick_bookmarks_file, merger_post, launch_file, make_default, is_default
         ])
         .setup(|app| {
             let handle = app.handle().clone();

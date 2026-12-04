@@ -160,6 +160,8 @@ button{background:none;border:0;cursor:pointer}
 
 <aside class="panel" id="panel">
   <h3>Settings</h3>
+  <button class="link" id="defaultBtn">Make Lean Browser my default browser</button>
+  <p class="note" id="defaultNote" hidden></p>
   <div class="row"><span>Appearance</span><select id="themeSel"><option value="auto">Match Windows</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
   <button class="sw" id="swTnr">Show websites in Times New Roman<i></i></button>
   <h3>Bookmarks</h3>
@@ -276,7 +278,7 @@ function render(){
   $('start').hidden=!!a;
   const asleep=S.tabs.filter(t=>t.asleep).length;
   $('stLeft').textContent=`${S.tabs.length} tab${S.tabs.length===1?'':'s'}, ${asleep} asleep. Ads and trackers blocked.`;
-  $('stRight').innerHTML=(settings.claude?'<span class="claudeon">Claude connection on</span>  ':'')+'v1.6.1';
+  $('stRight').innerHTML=(settings.claude?'<span class="claudeon">Claude connection on</span>  ':'')+'v1.7';
   renderStart();if(panelOpen)renderPanel();
 }
 
@@ -351,6 +353,7 @@ function renderStart(){
 }
 
 function renderPanel(){
+  invoke('is_default').then(d=>{$('defaultBtn').hidden=!!d;$('defaultNote').hidden=!d;if(d)$('defaultNote').textContent='Lean Browser is your default browser.'}).catch(()=>{});
   $('swTnr').classList.toggle('on',settings.tnr);
   $('swClaude').classList.toggle('on',settings.claude);
   $('sleepSel').value=String(settings.sleep_minutes);
@@ -664,7 +667,18 @@ $('swMerger').onclick=()=>{settings.merger=!settings.merger;saveSettings();if(se
 $('mergerDash').onclick=()=>{setPanel(false);const ex=S.tabs.find(q=>q.url.startsWith('http://127.0.0.1:47615'));ex?activate(ex.label):newTab('http://127.0.0.1:47615/')};
 listen('tab-title',({payload:[label,title]})=>{const t=tab(label);if(t&&title&&t.kind!=='epub'){t.title=title;render();persist()}});
 listen('tab-url',({payload:[label,url,state]})=>{const t=tab(label);if(!t)return;t.loading=state==='loading';if(t.kind!=='epub'&&url&&!url.startsWith('tauri:')&&!url.startsWith('http://tauri.localhost')){t.url=url}render();if(state==='done')persist()});
-listen('open-file',({payload})=>openFile(payload));
+// A link or file Windows handed over: a web address or web page opens as a normal tab, a PDF or EPUB in the reader.
+async function openArg(x){
+  if(/^https?:/i.test(x))return newTab(x,{group:act()?act().group:curGroup()});
+  if(/\.html?$/i.test(x))return newTab(await invoke('file_url',{path:x}),{group:act()?act().group:curGroup()});
+  openFile(x);
+}
+listen('open-file',({payload})=>openArg(payload));
+$('defaultBtn').onclick=async()=>{
+  try{await invoke('make_default');$('defaultNote').hidden=false;$('defaultNote').textContent='Windows Settings is open. Click "Set default" at the top of the Lean Browser page.'}
+  catch(e){status('Could not register Lean Browser: '+e)}
+};
+addEventListener('focus',()=>{if(panelOpen)renderPanel()});
 listen('new-tab',({payload:[from,url]})=>{const f=tab(from);newTab(url,{group:f?f.group:curGroup()})});
 
 (async()=>{
@@ -674,7 +688,7 @@ listen('new-tab',({payload:[from,url]})=>{const f=tab(from);newTab(url,{group:f?
   S.tabs.forEach(t=>{t.asleep=true;t.loading=false});
   if(settings.merger)mergerCycle();
   if(S.active&&tab(S.active))await activate(S.active);else{S.active=null;render()}
-  const f=await invoke('launch_file');if(f)openFile(f);
+  const f=await invoke('launch_file');if(f)openArg(f);
 })();
 }
 </script>

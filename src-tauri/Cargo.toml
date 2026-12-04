@@ -1,6 +1,6 @@
 [package]
 name = "lean-browser"
-version = "1.6.1"
+version = "1.7.0"
 edition = "2021"
 
 [build-dependencies]
@@ -16,6 +16,7 @@ url = "2"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
+winreg = "0.55"
 windows = { version = "0.62", features = ["Win32_System_Com"] }
 
 [profile.release]
