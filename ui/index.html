@@ -162,6 +162,7 @@ button{background:none;border:0;cursor:pointer}
   <h3>Settings</h3>
   <button class="link" id="defaultBtn">Make Lean Browser my default browser</button>
   <p class="note" id="defaultNote" hidden></p>
+  <div class="row"><span>Search with</span><select id="searchSel"></select></div>
   <div class="row"><span>Appearance</span><select id="themeSel"><option value="auto">Match Windows</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
   <button class="sw" id="swTnr">Show websites in Times New Roman<i></i></button>
   <h3>Bookmarks</h3>
@@ -204,11 +205,14 @@ const grp=id=>S.groups.find(g=>g.id===id)||S.groups[0];
 const curGroup=()=>S.groups.some(g=>g.id===S.curGroup)?S.curGroup:S.groups[0].id;
 let saveTimer;function persist(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>invoke('save_state',{json:JSON.stringify(S)}),400)}
 
+const ENGINES={google:{name:'Google',url:'https://www.google.com/search?q='},brave:{name:'Brave Search',url:'https://search.brave.com/search?q='},
+  ddg:{name:'DuckDuckGo',url:'https://duckduckgo.com/?q='},startpage:{name:'Startpage',url:'https://www.startpage.com/do/search?q='},
+  bing:{name:'Bing',url:'https://www.bing.com/search?q='},ecosia:{name:'Ecosia',url:'https://www.ecosia.org/search?q='}};
 function toUrl(q){
   q=q.trim();if(!q)return null;
   if(/^[a-z]+:\/\//i.test(q)||q.startsWith('about:'))return q;
   if(/^[^\s]+\.[a-z]{2,}(\/|$|:)/i.test(q)||q.startsWith('localhost'))return 'https://'+q;
-  return 'https://duckduckgo.com/?q='+encodeURIComponent(q);
+  return (ENGINES[S.search]||ENGINES.ddg).url+encodeURIComponent(q);
 }
 
 async function newTab(url,opts={}){
@@ -353,6 +357,7 @@ function renderStart(){
 }
 
 function renderPanel(){
+  $('searchSel').innerHTML=Object.entries(ENGINES).map(([k,e])=>`<option value="${k}" ${(S.search||'ddg')===k?'selected':''}>${e.name}</option>`).join('');
   invoke('is_default').then(d=>{$('defaultBtn').hidden=!!d;$('defaultNote').hidden=!d;if(d)$('defaultNote').textContent='Lean Browser is your default browser.'}).catch(()=>{});
   $('swTnr').classList.toggle('on',settings.tnr);
   $('swClaude').classList.toggle('on',settings.claude);
@@ -623,6 +628,7 @@ function applyTheme(){
   $('themeBtn').title=isDark()?'Switch to light':'Switch to dark';
 }
 $('themeBtn').onclick=()=>{settings.theme=isDark()?'light':'dark';saveSettings()};
+$('searchSel').onchange=e=>{S.search=e.target.value;persist();$('url').placeholder='Search '+ENGINES[S.search].name+' or type a web address'};
 $('themeSel').onchange=e=>{settings.theme=e.target.value;saveSettings()};
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(settings.theme==='auto')applyTheme()});
 $('bmFind').addEventListener('input',e=>{bmQuery=e.target.value;renderStart()});
@@ -685,6 +691,7 @@ listen('new-tab',({payload:[from,url]})=>{const f=tab(from);newTab(url,{group:f?
   settings=await invoke('get_settings');
   try{const s=JSON.parse(await invoke('load_state'));if(s&&typeof s==='object')S=Object.assign(S,s)}catch{}
   BM.init(S);persist();
+  $('url').placeholder='Search '+(ENGINES[S.search]||ENGINES.ddg).name+' or type a web address';
   S.tabs.forEach(t=>{t.asleep=true;t.loading=false});
   if(settings.merger)mergerCycle();
   if(S.active&&tab(S.active))await activate(S.active);else{S.active=null;render()}
