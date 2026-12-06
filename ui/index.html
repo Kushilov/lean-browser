@@ -212,7 +212,7 @@ function toUrl(q){
   q=q.trim();if(!q)return null;
   if(/^[a-z]+:\/\//i.test(q)||q.startsWith('about:'))return q;
   if(/^[^\s]+\.[a-z]{2,}(\/|$|:)/i.test(q)||q.startsWith('localhost'))return 'https://'+q;
-  return (ENGINES[S.search]||ENGINES.ddg).url+encodeURIComponent(q);
+  return (ENGINES[S.search]||ENGINES.google).url+encodeURIComponent(q);
 }
 
 async function newTab(url,opts={}){
@@ -282,7 +282,7 @@ function render(){
   $('start').hidden=!!a;
   const asleep=S.tabs.filter(t=>t.asleep).length;
   $('stLeft').textContent=`${S.tabs.length} tab${S.tabs.length===1?'':'s'}, ${asleep} asleep. Ads and trackers blocked.`;
-  $('stRight').innerHTML=(settings.claude?'<span class="claudeon">Claude connection on</span>  ':'')+'v1.7';
+  $('stRight').innerHTML=(settings.claude?'<span class="claudeon">Claude connection on</span>  ':'')+'v1.7.1';
   renderStart();if(panelOpen)renderPanel();
 }
 
@@ -357,7 +357,7 @@ function renderStart(){
 }
 
 function renderPanel(){
-  $('searchSel').innerHTML=Object.entries(ENGINES).map(([k,e])=>`<option value="${k}" ${(S.search||'ddg')===k?'selected':''}>${e.name}</option>`).join('');
+  $('searchSel').innerHTML=Object.entries(ENGINES).map(([k,e])=>`<option value="${k}" ${(S.search||'google')===k?'selected':''}>${e.name}</option>`).join('');
   invoke('is_default').then(d=>{$('defaultBtn').hidden=!!d;$('defaultNote').hidden=!d;if(d)$('defaultNote').textContent='Lean Browser is your default browser.'}).catch(()=>{});
   $('swTnr').classList.toggle('on',settings.tnr);
   $('swClaude').classList.toggle('on',settings.claude);
@@ -691,7 +691,7 @@ listen('new-tab',({payload:[from,url]})=>{const f=tab(from);newTab(url,{group:f?
   settings=await invoke('get_settings');
   try{const s=JSON.parse(await invoke('load_state'));if(s&&typeof s==='object')S=Object.assign(S,s)}catch{}
   BM.init(S);persist();
-  $('url').placeholder='Search '+(ENGINES[S.search]||ENGINES.ddg).name+' or type a web address';
+  $('url').placeholder='Search '+(ENGINES[S.search]||ENGINES.google).name+' or type a web address';
   S.tabs.forEach(t=>{t.asleep=true;t.loading=false});
   if(settings.merger)mergerCycle();
   if(S.active&&tab(S.active))await activate(S.active);else{S.active=null;render()}
