@@ -120,6 +120,7 @@ button{background:none;border:0;cursor:pointer}
 .row .del{visibility:hidden;color:var(--mut);padding:0 4px}
 .row:hover .del{visibility:visible}
 .link{color:var(--spruce);font-size:14px;padding:6px 8px}
+.link.upd{font-size:inherit;padding:0 6px;font-weight:700}
 .sw{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:7px 8px;border-radius:7px;font-size:15px;text-align:left}
 .sw:hover{background:var(--soft)}
 .sw i{width:34px;height:20px;border-radius:10px;background:var(--line);position:relative;flex:none}
@@ -197,6 +198,8 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const COLS=['spruce','terra','dusk','ochre','olive','walnut','heather'];
 const ZS=[50,67,75,80,90,100,110,125,150,175,200];
 let S={groups:[{id:1,name:'Work',col:'spruce'},{id:2,name:'Personal',col:'dusk'}],tabs:[],active:null,zoom:{},books:[],next:1,curGroup:1,bmGroup:{}};
+const VERSION='1.9.0',RELEASES='https://api.github.com/repos/Kushilov/lean-browser/releases/latest';
+let newer=null;
 let settings={tnr:true,claude:false,sleep_minutes:5,theme:'auto',merger:false,merger_dir:''},saved=null,bmQuery='',mergerState=null;
 const opened=new Set();
 let panelOpen=false,renaming=null,lastPill={};
@@ -285,7 +288,7 @@ function render(){
   $('start').hidden=!!a;
   const asleep=S.tabs.filter(t=>t.asleep).length;
   $('stLeft').textContent=`${S.tabs.length} tab${S.tabs.length===1?'':'s'}, ${asleep} asleep. Ads and trackers blocked.`;
-  $('stRight').innerHTML=(settings.claude?'<span class="claudeon">Claude connection on</span>  ':'')+'v1.8.0';
+  $('stRight').innerHTML=(settings.claude?'<span class="claudeon">Claude connection on</span>  ':'')+(newer?`<button class="link upd" id="updLink" title="Open the download page">Version ${esc(newer.v)} is out</button> `:'')+'v'+VERSION;
   renderStart();if(panelOpen)renderPanel();
 }
 
@@ -728,6 +731,18 @@ $('defaultBtn').onclick=async()=>{
   catch(e){status('Could not register Lean Browser: '+e)}
 };
 addEventListener('focus',()=>{if(panelOpen)renderPanel()});
+
+// Update notice: once a day, ask GitHub for the newest release. Nothing is downloaded or sent;
+// if a newer version exists, a link in the status bar opens its download page in a tab.
+function isNewer(a,b){const p=s=>String(s).split('.').map(n=>parseInt(n)||0),x=p(a),y=p(b);
+  for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)>(y[i]||0)}return false}
+async function checkUpdate(){
+  try{const r=await fetch(RELEASES);if(!r.ok)return;
+    const j=await r.json(),v=String(j.tag_name||'').replace(/^v/,'');
+    if(isNewer(v,VERSION)&&/^https:\/\/github\.com\//.test(j.html_url||'')){newer={v,url:j.html_url};render()}}catch{}
+}
+$('stRight').onclick=e=>{if(e.target.id==='updLink'&&newer)newTab(newer.url)};
+setTimeout(checkUpdate,5000);setInterval(checkUpdate,24*3600*1000);
 listen('new-tab',({payload:[from,url]})=>{const f=tab(from);newTab(url,{group:f?f.group:curGroup()})});
 
 (async()=>{

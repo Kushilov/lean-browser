@@ -1,32 +1,59 @@
 # Lean Browser
 
-A small personal browser for Windows. It uses the WebView2 engine that is already part of Windows, so the app itself is only a few megabytes.
+A small, quiet web browser for Windows. Free, no account, no ads.
+
+It runs on the WebView2 engine that is already part of Windows 10 and 11, so the app itself is only a few megabytes and tabs you are not using go to sleep.
+
+![Lean Browser, light theme](docs/screenshot-light.png)
+
+## Download and install
+
+1. Go to the [latest release](https://github.com/Kushilov/lean-browser/releases/latest).
+2. Under **Assets**, click the file whose name ends in **x64-setup.exe**. Your browser downloads it.
+3. Open the downloaded file (double-click it in your Downloads folder).
+4. Windows may show a blue box saying **"Windows protected your PC"**. This appears for apps from small makers that have not bought a code-signing certificate; it is not a virus warning. Click **More info**, then **Run anyway**.
+5. Lean Browser installs for your Windows account only (no administrator password needed) and opens. It also adds itself to the Start menu.
+
+To update: when a newer version is out, a link appears at the bottom right of Lean Browser. Click it, download the new setup file and run it. Your bookmarks and settings stay.
+
+To uninstall: Windows **Settings** > **Apps** > **Installed apps** > **Lean Browser** > **Uninstall**.
+
+Needs Windows 10 or 11, 64-bit. WebView2 is already on every up-to-date Windows 10 and 11 PC.
 
 ## What it does
 
-- Tabs in colour-coded groups. Click a group name to fold it; double-click or right-click it to rename.
-- Bookmarks (the star), shown on the start page and in the side menu, with a search box. Import them from Chrome in one click, or from a bookmarks file exported by any browser.
-- Bookmark sync built in (Bookmarks Merger): switch on **Keep bookmarks the same as Chrome, Edge and Brave** in Settings > Bookmark sync. Lean Browser starts the Bookmarks Merger service for you in the background (no window, nothing to find or double-click), joins the sync with no extension to install, and shows the sync dashboard as a tab (Settings > Open sync dashboard). The first time, click **Allow Lean Browser** in Settings. The service keeps running after Lean Browser closes, so Chrome, Edge and Brave stay in sync; stop it from the dashboard. Needs Python and the Bookmarks Merger folder on this computer (found automatically, or Settings > Choose folder).
-- Light and dark: the sun or moon button in the top bar, or Settings > Appearance to match Windows.
-- Offers to save passwords and form details when you sign in. WebView2 keeps them encrypted with your Windows account, like Edge does.
-- Tabs you have not looked at for a few minutes go to sleep and use no memory. They wake when clicked.
-- Hidden tabs are asked to hand memory back to Windows.
-- Ads and trackers are blocked (Edge's strict tracker list plus a list of the main ad networks), and common ad slots, cookie banners and sign-up pop-ups are hidden.
-- Zoom per site (the − / + buttons, or Ctrl and + / −, Ctrl and 0 to reset).
-- Websites can be shown in Times New Roman (switch in Settings).
-- Book reader: opens EPUB books in its own reader (chapters, page turning with the arrow keys, Narrow / Medium / Full width, text size, remembers your page) and PDF files in the built-in PDF viewer.
-- A Claude tab: when "Let Claude use a tab" is on, Claude running on this computer can drive one tab while you work in the others.
+- **Tab groups.** Colour-coded groups such as Work and Personal. Click a group to fold it; double-click or right-click to rename.
+- **Bookmarks as icons** on the start page, with folders and a search box. Import from Chrome in one click, or from a bookmarks file exported by any browser.
+- **Ads and trackers blocked.** Common ad slots, cookie banners and sign-up pop-ups are hidden.
+- **Sleeping tabs.** Tabs you have not looked at for a few minutes use no memory and wake when clicked.
+- **Book reader.** Opens EPUB books in its own reader (chapters, arrow-key page turning, width and text size, remembers your page) and PDFs in the built-in viewer. Can open PDFs and EPUBs from File Explorer.
+- **Light and dark**, or follow Windows.
+- **Zoom per site**, search engine of your choice (Google by default), and an option to show websites in Times New Roman.
+- **Saves passwords and form details** if you allow it, encrypted with your Windows account (the same way Edge does).
+- Can be your default browser (Settings > **Make Lean Browser my default browser**).
 
-## Install
+![Lean Browser, dark theme with bookmark folders](docs/screenshot-dark.png)
 
-1. Open the **Releases** page of this repository (right-hand side on GitHub).
-2. Under the newest release, click the file ending in **setup.exe**.
-3. Double-click the downloaded file. Windows may show "Windows protected your PC" because the app is not signed by a company. Click **More info**, then **Run anyway**.
+## Privacy
 
-## Where your data is kept
+- Lean Browser has no account and sends nothing about you to its maker.
+- Once a day it asks GitHub whether a newer version exists. Nothing else is sent.
+- Bookmark icons are fetched from DuckDuckGo's icon service.
+- Your bookmarks, groups and settings stay on your PC in `%APPDATA%\uk.kushilov.leanbrowser`. Website data (sign-ins, cookies) is stored next to it.
 
-Bookmarks, groups and settings are stored in `%APPDATA%\uk.kushilov.leanbrowser`. Website data (sign-ins, cookies) is stored next to it by WebView2.
+## Optional extras (off by default)
 
-## The Claude tab
+- **Bookmark sync** with Chrome, Edge and Brave (Settings > Bookmark sync). This needs the separate Bookmarks Merger tool and Python on your PC. If you do not have them, leave this switched off; everything else works without it.
+- **Let Claude use a tab.** For people who use Claude on their PC: it lets Claude drive one tab while you work in the others. While it is on, any program on your PC can control that tab through `127.0.0.1:9222`, so switch it off when you do not need it.
 
-Switching on **Let Claude use a tab** makes the browser listen on `127.0.0.1:9222` (this computer only) using the Chrome DevTools Protocol. Any program on this computer can use that connection while it is on, so turn it off when you do not need it. Press the spark button in the top bar to open the Claude tab.
+## Problems and ideas
+
+Use the **Issues** tab at the top of this page to report a problem or suggest a feature.
+
+## Also by the maker
+
+**[System Sentry](https://github.com/Kushilov/systemsentry)** – battery levels for your mouse, keyboard and headphones, and PC clean-up, in the Windows 11 tray.
+
+## Licence
+
+Free to use, share and change under the [MIT licence](LICENSE). Third-party parts are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
