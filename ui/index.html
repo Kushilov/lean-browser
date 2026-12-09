@@ -168,9 +168,12 @@ button{background:none;border:0;cursor:pointer}
   <h3>Bookmarks</h3>
   <button class="link" id="impChrome">Import bookmarks from Chrome</button>
   <button class="link" id="impFile">Import from a bookmarks file</button>
-  <button class="sw" id="swMerger">Sync with Bookmarks Merger<i></i></button>
-  <p class="note" id="mergerNote">Keeps these bookmarks the same as Chrome, Edge and Brave through the Bookmarks Merger app on this computer.</p>
-  <button class="link" id="mergerDash">Open the Bookmarks Merger dashboard</button>
+  <h3>Bookmark sync</h3>
+  <button class="sw" id="swMerger">Keep bookmarks the same as Chrome, Edge and Brave<i></i></button>
+  <p class="note" id="mergerNote"></p>
+  <button class="link" id="mergerAct" hidden></button>
+  <button class="link" id="mergerDash">Open sync dashboard</button>
+  <p class="note" id="mergerDir"></p>
   <h3>Claude</h3>
   <button class="sw" id="swClaude">Let Claude use a tab<i></i></button>
   <p class="note">While this is on, programs on this computer can control the Claude tab. Turn it off when Claude is not working for you.</p>
@@ -194,7 +197,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const COLS=['spruce','terra','dusk','ochre','olive','walnut','heather'];
 const ZS=[50,67,75,80,90,100,110,125,150,175,200];
 let S={groups:[{id:1,name:'Work',col:'spruce'},{id:2,name:'Personal',col:'dusk'}],tabs:[],active:null,zoom:{},books:[],next:1,curGroup:1,bmGroup:{}};
-let settings={tnr:true,claude:false,sleep_minutes:5,theme:'auto',merger:false},saved=null,bmQuery='',mergerState=null;
+let settings={tnr:true,claude:false,sleep_minutes:5,theme:'auto',merger:false,merger_dir:''},saved=null,bmQuery='',mergerState=null;
 const opened=new Set();
 let panelOpen=false,renaming=null,lastPill={};
 
@@ -282,7 +285,7 @@ function render(){
   $('start').hidden=!!a;
   const asleep=S.tabs.filter(t=>t.asleep).length;
   $('stLeft').textContent=`${S.tabs.length} tab${S.tabs.length===1?'':'s'}, ${asleep} asleep. Ads and trackers blocked.`;
-  $('stRight').innerHTML=(settings.claude?'<span class="claudeon">Claude connection on</span>  ':'')+'v1.7.1';
+  $('stRight').innerHTML=(settings.claude?'<span class="claudeon">Claude connection on</span>  ':'')+'v1.8.0';
   renderStart();if(panelOpen)renderPanel();
 }
 
@@ -363,8 +366,7 @@ function renderPanel(){
   $('swClaude').classList.toggle('on',settings.claude);
   $('sleepSel').value=String(settings.sleep_minutes);
   $('themeSel').value=settings.theme||'auto';
-  $('swMerger').classList.toggle('on',!!settings.merger);
-  $('mergerNote').textContent=settings.merger?mergerText():'Keeps these bookmarks the same as Chrome, Edge and Brave through the Bookmarks Merger app on this computer.';
+  renderMerger();
 }
 
 // Switch to a group: back to the tab you last used there, else its new tab page.
@@ -649,28 +651,69 @@ $('impFile').onclick=async()=>{
     out.push({title:a.textContent.trim(),url:a.getAttribute('href'),folder:path.filter(f=>!/^(bookmarks bar|bookmarks toolbar|favourites bar|favorites bar|other bookmarks)$/i.test(f)).join(' / ')})});
   addBookmarks(out,'the file');
 };
-// ---- Bookmarks Merger: Lean Browser takes part as one more browser, using the Merger's own connector code.
-const MERGER_TEXT={offline:'Bookmarks Merger is not running on this computer. Start it from its desktop shortcut.',
-  pending_approval:'Connected. Open the dashboard and click Allow next to Lean Browser.',
-  waiting_for_master:'Connected. In the dashboard, click Create master list.',
-  awaiting_approval:'Changes are ready. Approve them in the dashboard.',
-  held:'Paused: many bookmarks disappeared here. Decide in the dashboard.',
-  in_sync:'In sync with your other browsers.',applied:'Changes applied. In sync.',partial:'Some changes could not be applied. It will retry.',error:'The Merger refused the request.'};
-function mergerText(){if(!mergerState)return 'Checking...';const t=MERGER_TEXT[mergerState.status]||mergerState.status;return t+(mergerState.at?' Last check '+new Date(mergerState.at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})+'.':'')}
+// ---- Bookmark sync (Bookmarks Merger, built in).
+// Lean Browser starts the Merger's service itself, shows its dashboard as a tab and syncs as one more browser,
+// using the Merger's own connector code. Its safety stops (first sync, mass deletions) stay in the dashboard.
+const MERGER_URL='http://127.0.0.1:47615/';
+const MERGER_TEXT={offline:'Bookmark sync is stopped.',starting:'Starting bookmark sync...',
+  nofolder:'Lean Browser cannot find the Bookmarks Merger folder. Click "Choose folder" below.',
+  nopython:'Bookmark sync needs Python, which is not installed on this computer.',
+  failed:'Bookmark sync did not start. Open the sync dashboard to see why.',
+  pending_approval:'One step left: click "Allow Lean Browser" below.',
+  waiting_for_master:'Connected. In the sync dashboard, click Create master list.',
+  awaiting_approval:'Changes are ready. Approve them in the sync dashboard.',
+  held:'Paused: many bookmarks disappeared here. Decide in the sync dashboard.',
+  in_sync:'In sync with your other browsers.',applied:'Changes applied. In sync.',partial:'Some changes could not be applied. It will retry.',error:'The sync service refused the request.'};
+let mergerDirShown='';
+function mergerText(){if(!mergerState)return 'Checking...';const t=MERGER_TEXT[mergerState.status]||mergerState.status;return t+(mergerState.at&&!['starting'].includes(mergerState.status)?' Last check '+new Date(mergerState.at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})+'.':'')}
+function renderMerger(){
+  const on=!!settings.merger,st=mergerState&&mergerState.status;
+  $('swMerger').classList.toggle('on',on);
+  $('mergerNote').textContent=on?mergerText():'Uses Bookmarks Merger on this computer. Lean Browser starts it for you.';
+  const act={offline:'Start bookmark sync',failed:'Try again',pending_approval:'Allow Lean Browser',nofolder:'Choose folder'}[st];
+  $('mergerAct').hidden=!(on&&act);if(act)$('mergerAct').textContent=act;
+  $('mergerDash').hidden=!on;
+  $('mergerDir').hidden=!on;
+  $('mergerDir').innerHTML=on?`Bookmarks Merger folder: ${esc(mergerDirShown||settings.merger_dir||'not found')} <button class="link" id="mergerPick">Choose folder</button>`:'';
+  const pk=$('mergerPick');if(pk)pk.onclick=pickMergerDir;
+}
 // The page may not call local addresses itself, so the app makes the request.
 BMC.post=async body=>JSON.parse(await invoke('merger_post',{body:JSON.stringify(body)}));
 let syncing=false,syncSoon=null;
+function mergerShow(status){mergerState={status,at:Date.now()};if(panelOpen)renderPanel();renderMergerDot()}
+// Start the service if it is not running. Done when Lean Browser opens, when sync is switched on
+// and on request, but not every minute: a Stop in the dashboard is respected until you start it again.
+async function mergerStart(){
+  mergerShow('starting');
+  const r=await invoke('merger_start');mergerDirShown=r.dir;
+  if(r.status!=='running'){mergerShow(r.status);return false}
+  return true;
+}
 async function mergerCycle(){
   if(!settings.merger||syncing)return;syncing=true;
   try{const r=await BMC.cycle(BM.api,'Lean Browser',{onApplying:v=>BM.setSilent(v)});mergerState={status:r.status,at:Date.now()};if(r.status==='applied'||r.status==='partial'){render();persist()}}
   catch(e){mergerState={status:'offline',at:Date.now()}}
   finally{syncing=false;BM.setSilent(false);if(panelOpen)renderPanel();renderMergerDot()}
 }
-function renderMergerDot(){const el=$('stLeft');if(!settings.merger||!mergerState)return;el.title='Bookmarks Merger: '+mergerText()}
+async function mergerStartAndSync(){if(await mergerStart())await mergerCycle()}
+function renderMergerDot(){const el=$('stLeft');if(!settings.merger||!mergerState)return;el.title='Bookmark sync: '+mergerText()}
+async function pickMergerDir(){
+  try{const d=await invoke('merger_pick_dir');if(!d)return;settings.merger_dir=d;mergerDirShown=d;mergerStartAndSync()}
+  catch(e){$('mergerNote').textContent=String(e)}
+}
 setInterval(mergerCycle,60000);
 BM.onChange=()=>{render();persist();if(settings.merger){clearTimeout(syncSoon);syncSoon=setTimeout(mergerCycle,30000)}};
-$('swMerger').onclick=()=>{settings.merger=!settings.merger;saveSettings();if(settings.merger){mergerState=null;mergerCycle()}};
-$('mergerDash').onclick=()=>{setPanel(false);const ex=S.tabs.find(q=>q.url.startsWith('http://127.0.0.1:47615'));ex?activate(ex.label):newTab('http://127.0.0.1:47615/')};
+$('swMerger').onclick=()=>{settings.merger=!settings.merger;saveSettings();mergerState=null;if(settings.merger)mergerStartAndSync();else renderPanel()};
+$('mergerAct').onclick=async()=>{
+  const st=mergerState&&mergerState.status;
+  if(st==='nofolder')return pickMergerDir();
+  if(st==='pending_approval'){try{await invoke('merger_allow')}catch(e){}return mergerCycle()}
+  mergerStartAndSync();
+};
+$('mergerDash').onclick=async()=>{
+  if(!(await mergerStart()))return setPanel(true);
+  setPanel(false);const ex=S.tabs.find(q=>q.url.startsWith(MERGER_URL));ex?activate(ex.label):newTab(MERGER_URL);
+};
 listen('tab-title',({payload:[label,title]})=>{const t=tab(label);if(t&&title&&t.kind!=='epub'){t.title=title;render();persist()}});
 listen('tab-url',({payload:[label,url,state]})=>{const t=tab(label);if(!t)return;t.loading=state==='loading';if(t.kind!=='epub'&&url&&!url.startsWith('tauri:')&&!url.startsWith('http://tauri.localhost')){t.url=url}render();if(state==='done')persist()});
 // A link or file Windows handed over: a web address or web page opens as a normal tab, a PDF or EPUB in the reader.
@@ -693,7 +736,7 @@ listen('new-tab',({payload:[from,url]})=>{const f=tab(from);newTab(url,{group:f?
   BM.init(S);persist();
   $('url').placeholder='Search '+(ENGINES[S.search]||ENGINES.google).name+' or type a web address';
   S.tabs.forEach(t=>{t.asleep=true;t.loading=false});
-  if(settings.merger)mergerCycle();
+  if(settings.merger)mergerStartAndSync();
   if(S.active&&tab(S.active))await activate(S.active);else{S.active=null;render()}
   const f=await invoke('launch_file');if(f)openArg(f);
 })();
