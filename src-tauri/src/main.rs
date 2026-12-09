@@ -579,7 +579,6 @@ fn merger_dir(s: &Settings) -> Option<PathBuf> {
     if !s.merger_dir.is_empty() {
         c.push(PathBuf::from(&s.merger_dir));
     }
-    c.push(PathBuf::from(r"D:\1. Work\Software\Bookmarks Merger"));
     if let Ok(home) = std::env::var("USERPROFILE") {
         for sub in [r"Documents\Bookmarks Merger", r"Desktop\Bookmarks Merger", "Bookmarks Merger"] {
             c.push(PathBuf::from(&home).join(sub));
