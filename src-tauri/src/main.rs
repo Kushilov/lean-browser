@@ -24,10 +24,11 @@ struct Settings {
     sleep_minutes: u32,
     theme: String, // "auto", "light" or "dark"
     merger: bool,  // sync bookmarks with the Bookmarks Merger app on this computer
+    merger_dir: String, // folder that holds bookmarks_merger.py ("" = look in the usual places)
 }
 impl Default for Settings {
     fn default() -> Self {
-        Settings { tnr: true, claude: false, sleep_minutes: 5, theme: "auto".into(), merger: false }
+        Settings { tnr: true, claude: false, sleep_minutes: 5, theme: "auto".into(), merger: false, merger_dir: String::new() }
     }
 }
 
@@ -518,19 +519,23 @@ async fn pick_bookmarks_file(app: AppHandle) -> Result<Option<String>, String> {
     fs::read_to_string(path).map(Some).map_err(|e| e.to_string())
 }
 
-// Talks to the Bookmarks Merger service on this computer for Lean Browser's built-in connector.
+// ---- Bookmarks Merger, built in.
+// Lean Browser starts the Merger's background service itself (hidden, no console window),
+// shows its dashboard as a tab and takes part in the sync as "Lean Browser".
+// The service keeps running after Lean Browser closes, so Chrome, Edge and Brave stay in sync.
+const MERGER: &str = "127.0.0.1:47615";
+
 // Done here rather than in the page because WebView2 blocks pages from calling local addresses.
-#[tauri::command]
-async fn merger_post(body: String) -> Result<String, String> {
+fn merger_http(path: &str, origin: &str, body: &str) -> Result<String, String> {
     use std::io::{Read, Write};
     use std::net::{SocketAddr, TcpStream};
     use std::time::Duration;
-    let addr: SocketAddr = "127.0.0.1:47615".parse().unwrap();
+    let addr: SocketAddr = MERGER.parse().unwrap();
     let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(3)).map_err(|_| "offline".to_string())?;
     s.set_read_timeout(Some(Duration::from_secs(20))).ok();
     s.set_write_timeout(Some(Duration::from_secs(20))).ok();
     let req = format!(
-        "POST /api/sync HTTP/1.1\r\nHost: 127.0.0.1:47615\r\nOrigin: http://tauri.localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "POST {path} HTTP/1.1\r\nHost: {MERGER}\r\nOrigin: {origin}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
     );
     s.write_all(req.as_bytes()).and_then(|_| s.write_all(body.as_bytes())).map_err(|e| e.to_string())?;
@@ -543,6 +548,143 @@ async fn merger_post(body: String) -> Result<String, String> {
         return Err(format!("service answered {code}"));
     }
     Ok(rest.to_string())
+}
+
+// Lean Browser's built-in connector (the Merger's own sync code, running in the browser bar).
+#[tauri::command]
+async fn merger_post(body: String) -> Result<String, String> {
+    merger_http("/api/sync", "http://tauri.localhost", &body)
+}
+
+// The "Allow" click for Lean Browser, made from the Settings panel instead of the dashboard.
+// Only this one dashboard action is reachable from Lean Browser's own screens; web pages cannot call it.
+#[tauri::command]
+async fn merger_allow() -> Result<String, String> {
+    merger_http("/api/approve_connector", "http://127.0.0.1:47615", r#"{"browser":"Lean Browser"}"#)
+}
+
+fn merger_running() -> bool {
+    use std::net::{SocketAddr, TcpStream};
+    let addr: SocketAddr = MERGER.parse().unwrap();
+    TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(400)).is_ok()
+}
+
+fn is_merger_dir(p: &std::path::Path) -> bool {
+    p.join("bookmarks_merger.py").is_file() && p.join("bm_service.py").is_file()
+}
+
+// The folder the user chose, else the usual places.
+fn merger_dir(s: &Settings) -> Option<PathBuf> {
+    let mut c: Vec<PathBuf> = Vec::new();
+    if !s.merger_dir.is_empty() {
+        c.push(PathBuf::from(&s.merger_dir));
+    }
+    c.push(PathBuf::from(r"D:\1. Work\Software\Bookmarks Merger"));
+    if let Ok(home) = std::env::var("USERPROFILE") {
+        for sub in [r"Documents\Bookmarks Merger", r"Desktop\Bookmarks Merger", "Bookmarks Merger"] {
+            c.push(PathBuf::from(&home).join(sub));
+        }
+    }
+    c.into_iter().find(|p| is_merger_dir(p))
+}
+
+// pythonw.exe runs Python without a console window. The Microsoft Store shortcut
+// (WindowsApps) is tried last because on some PCs it only opens the Store.
+fn find_pythonw() -> Option<PathBuf> {
+    let env = |k: &str| std::env::var(k).ok().map(PathBuf::from);
+    let mut c: Vec<PathBuf> = Vec::new();
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let dirs: Vec<PathBuf> = std::env::split_paths(&path).collect();
+    for d in dirs.iter().filter(|d| !d.to_string_lossy().contains("WindowsApps")) {
+        c.push(d.join("pythonw.exe"));
+    }
+    let mut versions = |root: Option<PathBuf>| {
+        if let Some(Ok(rd)) = root.map(fs::read_dir) {
+            let mut v: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| {
+                p.file_name().map(|n| n.to_string_lossy().to_lowercase().starts_with("python")).unwrap_or(false)
+            }).collect();
+            v.sort();
+            v.reverse(); // newest first
+            c.extend(v.into_iter().map(|p| p.join("pythonw.exe")));
+        }
+    };
+    versions(env("LOCALAPPDATA").map(|p| p.join("Programs").join("Python")));
+    versions(env("ProgramFiles"));
+    if let Some(home) = env("USERPROFILE") {
+        c.push(home.join("anaconda3").join("pythonw.exe"));
+        c.push(home.join("miniconda3").join("pythonw.exe"));
+    }
+    if let Some(p) = env("LOCALAPPDATA") {
+        c.push(p.join("Programs").join("Python").join("Launcher").join("pyw.exe"));
+    }
+    if let Some(p) = env("SystemRoot") {
+        c.push(p.join("pyw.exe"));
+    }
+    for d in dirs.iter().filter(|d| d.to_string_lossy().contains("WindowsApps")) {
+        c.push(d.join("pythonw.exe"));
+    }
+    c.into_iter().find(|p| p.is_file())
+}
+
+#[derive(Serialize)]
+struct MergerStart {
+    status: String, // "running", "nofolder", "nopython" or "failed"
+    dir: String,
+}
+
+// Starts the Bookmarks Merger service if it is not already running, without a console window.
+#[tauri::command]
+async fn merger_start(app: AppHandle) -> MergerStart {
+    let settings = app.state::<Mutex<Ui>>().lock().unwrap().settings.clone();
+    let dir = merger_dir(&settings);
+    let shown = dir.as_ref().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
+    let out = |status: &str| MergerStart { status: status.into(), dir: shown.clone() };
+    if merger_running() {
+        return out("running");
+    }
+    let Some(dir) = dir else { return out("nofolder") };
+    let Some(py) = find_pythonw() else { return out("nopython") };
+    let mut cmd = std::process::Command::new(py);
+    cmd.arg(dir.join("bookmarks_merger.py")).arg("serve").current_dir(&dir)
+        .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // no window | detached | own process group: it outlives Lean Browser
+        cmd.creation_flags(0x0800_0000 | 0x0000_0008 | 0x0000_0200);
+    }
+    if cmd.spawn().is_err() {
+        return out("failed");
+    }
+    for _ in 0..40 {
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        if merger_running() {
+            return out("running");
+        }
+    }
+    out("failed")
+}
+
+// "Change folder": pick the Bookmarks Merger folder by hand.
+#[tauri::command]
+async fn merger_pick_dir(app: AppHandle) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(p) = app.dialog().file().set_title("Choose the Bookmarks Merger folder").blocking_pick_folder() else {
+        return Ok(None);
+    };
+    let path = p.into_path().map_err(|e| e.to_string())?;
+    if !is_merger_dir(&path) {
+        return Err("That folder does not contain Bookmarks Merger (bookmarks_merger.py).".into());
+    }
+    let shown = path.to_string_lossy().into_owned();
+    let settings = {
+        let ui = app.state::<Mutex<Ui>>();
+        let mut ui = ui.lock().unwrap();
+        ui.settings.merger_dir = shown.clone();
+        ui.settings.clone()
+    };
+    fs::write(cfg_path(&app, "settings.json"), serde_json::to_string_pretty(&settings).unwrap()).map_err(|e| e.to_string())?;
+    Ok(Some(shown))
 }
 
 #[tauri::command]
@@ -569,7 +711,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             open_tab, show_tab, close_tab, go, nav, set_zoom, set_panel, load_state, save_state,
             get_settings, set_settings, restart, pick_book, file_url, read_book,
-            chrome_bookmarks, pick_bookmarks_file, merger_post, launch_file, make_default, is_default
+            chrome_bookmarks, pick_bookmarks_file, merger_post, merger_allow, merger_start, merger_pick_dir, launch_file, make_default, is_default
         ])
         .setup(|app| {
             let handle = app.handle().clone();
