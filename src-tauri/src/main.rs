@@ -252,6 +252,157 @@ fn apply_theme(app: &AppHandle, theme: &str) {
 #[cfg(not(windows))]
 fn apply_theme(_app: &AppHandle, _theme: &str) {}
 
+// ---- Downloads.
+// WebView2 saves each download to the Windows Downloads folder as usual; we hide its own
+// pop-up and report progress to the bar instead. Only a small record per download is kept.
+#[derive(Serialize, Clone)]
+struct Download {
+    id: u32,
+    tab: String,
+    url: String,
+    path: String,
+    state: &'static str, // "progress", "done", "cancelled" or "failed"
+    received: i64,
+    total: i64, // -1 when the site does not say
+}
+
+#[cfg(windows)]
+thread_local! {
+    // Live downloads, kept on the main thread where WebView2 objects must stay.
+    static DOWNLOADS: std::cell::RefCell<std::collections::HashMap<u32, (webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2DownloadOperation, std::time::Instant)>> = Default::default();
+}
+
+#[cfg(windows)]
+fn hook_downloads(app: &AppHandle, wv: &tauri::Webview) {
+    let (app, tab) = (app.clone(), wv.label().to_string());
+    let _ = wv.with_webview(move |pw| unsafe {
+        use webview2_com::Microsoft::Web::WebView2::Win32::*;
+        use windows::core::Interface;
+        let Ok(core) = pw.controller().CoreWebView2() else { return };
+        let Ok(c4) = core.cast::<ICoreWebView2_4>() else { return };
+        let mut token = Default::default();
+        let _ = c4.add_DownloadStarting(
+            &webview2_com::DownloadStartingEventHandler::create(Box::new(move |_, args| {
+                static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+                let Some(args) = args else { return Ok(()) };
+                args.SetHandled(true)?; // no Edge-style download pop-up; our bar shows it
+                let op = args.DownloadOperation()?;
+                let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let mut uri = windows::core::PWSTR::null();
+                op.Uri(&mut uri)?;
+                let mut path = windows::core::PWSTR::null();
+                args.ResultFilePath(&mut path)?;
+                let base = Download {
+                    id, tab: tab.clone(), url: webview2_com::take_pwstr(uri), path: webview2_com::take_pwstr(path),
+                    state: "progress", received: 0, total: -1,
+                };
+                let report = {
+                    let app = app.clone();
+                    move |op: &ICoreWebView2DownloadOperation, force: bool| -> windows::core::Result<()> {
+                        let mut d = base.clone();
+                        let mut st = COREWEBVIEW2_DOWNLOAD_STATE::default();
+                        op.State(&mut st)?;
+                        op.BytesReceived(&mut d.received)?;
+                        let mut total = 0i64;
+                        if op.TotalBytesToReceive(&mut total).is_ok() && total > 0 { d.total = total; }
+                        let mut path = windows::core::PWSTR::null();
+                        if op.ResultFilePath(&mut path).is_ok() { d.path = webview2_com::take_pwstr(path); }
+                        let finished = st != COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS;
+                        if st == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED {
+                            d.state = "done";
+                        } else if st == COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED {
+                            let mut why = COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON::default();
+                            let _ = op.InterruptReason(&mut why);
+                            d.state = if why == COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_CANCELED { "cancelled" } else { "failed" };
+                        }
+                        // At most four progress updates a second, so a fast download costs nothing.
+                        let send = DOWNLOADS.with(|m| {
+                            let mut m = m.borrow_mut();
+                            if finished {
+                                m.remove(&d.id);
+                                return true;
+                            }
+                            match m.get_mut(&d.id) {
+                                Some((_, last)) if !force && last.elapsed().as_millis() < 250 => false,
+                                Some((_, last)) => { *last = std::time::Instant::now(); true }
+                                None => { m.insert(d.id, (op.clone(), std::time::Instant::now())); true }
+                            }
+                        });
+                        if send {
+                            let _ = app.emit_to("chrome", "download", d);
+                        }
+                        Ok(())
+                    }
+                };
+                let report = std::rc::Rc::new(report);
+                report(&op, true)?;
+                let r1 = report.clone();
+                let mut t = Default::default();
+                op.add_BytesReceivedChanged(
+                    &webview2_com::BytesReceivedChangedEventHandler::create(Box::new(move |op, _| {
+                        if let Some(op) = op { r1(&op, false)?; }
+                        Ok(())
+                    })),
+                    &mut t,
+                )?;
+                let r2 = report.clone();
+                op.add_StateChanged(
+                    &webview2_com::StateChangedEventHandler::create(Box::new(move |op, _| {
+                        if let Some(op) = op { r2(&op, true)?; }
+                        Ok(())
+                    })),
+                    &mut t,
+                )?;
+                Ok(())
+            })),
+            &mut token,
+        );
+    });
+}
+#[cfg(not(windows))]
+fn hook_downloads(_app: &AppHandle, _wv: &tauri::Webview) {}
+
+#[tauri::command]
+fn cancel_download(app: AppHandle, id: u32) {
+    #[cfg(windows)]
+    let _ = app.run_on_main_thread(move || {
+        let op = DOWNLOADS.with(|m| m.borrow().get(&id).map(|(op, _)| op.clone()));
+        if let Some(op) = op {
+            let _ = unsafe { op.Cancel() };
+        }
+    });
+    #[cfg(not(windows))]
+    let _ = (app, id);
+}
+
+// Open a finished download with its usual program, or show it in File Explorer.
+#[tauri::command]
+fn open_download(path: String, folder: bool) -> Result<(), String> {
+    let p = std::path::Path::new(&path);
+    if !p.is_file() {
+        return Err("The file has been moved or deleted".into());
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let mut cmd = std::process::Command::new("explorer.exe");
+        if folder {
+            cmd.raw_arg(format!("/select,\"{path}\""));
+        } else {
+            cmd.raw_arg(format!("\"{path}\""));
+        }
+        cmd.spawn().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn open_downloads_folder(app: AppHandle) -> Result<(), String> {
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    std::process::Command::new("explorer.exe").arg(dir).spawn().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 #[cfg(not(windows))]
 fn tune_webview(_wv: &tauri::Webview, _active: bool, _block_ads: bool) {}
 
@@ -330,6 +481,9 @@ async fn open_tab(app: AppHandle, label: String, url: String, active: bool) -> R
         .add_child(b, LogicalPosition::new(0.0, TOP), LogicalSize::new(100.0, 100.0))
         .map_err(|e| e.to_string())?;
     tune_webview(&wv, active, label.starts_with("tab-"));
+    if label.starts_with("tab-") {
+        hook_downloads(&app, &wv);
+    }
     if active {
         app.state::<Mutex<Ui>>().lock().unwrap().active = Some(label);
     }
@@ -710,7 +864,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             open_tab, show_tab, close_tab, go, nav, set_zoom, set_panel, load_state, save_state,
             get_settings, set_settings, restart, pick_book, file_url, read_book,
-            chrome_bookmarks, pick_bookmarks_file, merger_post, merger_allow, merger_start, merger_pick_dir, launch_file, make_default, is_default
+            chrome_bookmarks, pick_bookmarks_file, merger_post, merger_allow, merger_start, merger_pick_dir, launch_file, make_default, is_default,
+            cancel_download, open_download, open_downloads_folder
         ])
         .setup(|app| {
             let handle = app.handle().clone();
