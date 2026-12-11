@@ -3,6 +3,7 @@ name: Build Windows installer
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -21,7 +22,17 @@ jobs:
         with:
           workspaces: src-tauri -> target
       - run: npm ci
-      - uses: tauri-apps/tauri-action@v0
+      # Pull requests: build a test installer only (no release), kept for 14 days.
+      - if: github.event_name == 'pull_request'
+        uses: tauri-apps/tauri-action@v0
+      - if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: lean-browser-test-installer
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          retention-days: 14
+      - if: github.event_name != 'pull_request'
+        uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:

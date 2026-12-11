@@ -27,6 +27,7 @@ Needs Windows 10 or 11, 64-bit. WebView2 is already on every up-to-date Windows 
 - **Ads and trackers blocked.** Common ad slots, cookie banners and sign-up pop-ups are hidden.
 - **Sleeping tabs.** Tabs you have not looked at for a few minutes use no memory and wake when clicked.
 - **Book reader.** Opens EPUB books in its own reader (chapters, arrow-key page turning, width and text size, remembers your page) and PDFs in the built-in viewer. Can open PDFs and EPUBs from File Explorer.
+- **Downloads with a progress bar.** The file name, percent, speed and time left show at the bottom of the window, with Cancel. The download button at the top opens a short list of recent downloads with **Open** and **Show in folder**.
 - **Light and dark**, or follow Windows.
 - **Zoom per site**, search engine of your choice (Google by default), and an option to show websites in Times New Roman.
 - **Saves passwords and form details** if you allow it, encrypted with your Windows account (the same way Edge does).

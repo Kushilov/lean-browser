@@ -135,6 +135,30 @@ button{background:none;border:0;cursor:pointer}
 .find:focus{border-color:var(--spruce)}
 .fold{font-size:12px;color:var(--mut);padding:8px 8px 2px}
 .empty{color:var(--mut);font-size:14px;padding:4px 8px}
+/* Downloads: a ring on the bar button, one quiet line in the status bar, the full list in the side panel */
+#dlBtn{position:relative}
+#dlBtn.busy{color:var(--spruce)}
+#dlBtn .ring{position:absolute;inset:2px;border-radius:50%;background:conic-gradient(var(--spruce) calc(var(--p,0)*1%),transparent 0);-webkit-mask:radial-gradient(circle,transparent 13px,#000 14px);mask:radial-gradient(circle,transparent 13px,#000 14px)}
+.stdl{display:flex;align-items:center;gap:8px;min-width:0;flex:0 1 460px}
+.stdl b{overflow:hidden;text-overflow:ellipsis;max-width:180px}
+.stdl .link{font-size:13px;padding:0 4px}
+.track{height:5px;border-radius:3px;background:var(--line);overflow:hidden;flex:1 1 90px;min-width:50px}
+.track i{display:block;height:100%;width:var(--p,0%);background:var(--spruce);border-radius:3px;transition:width .25s}
+.track.unk i{width:30%;animation:slide 1.2s linear infinite}
+@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
+.dl{padding:8px;border-radius:8px}
+.dl:hover{background:var(--soft)}
+.dl .nm{display:flex;align-items:center;gap:6px;font-size:15px}
+.dl .nm span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dl .nm .del{visibility:hidden;color:var(--mut);padding:0 4px}
+.dl:hover .nm .del{visibility:visible}
+.dl .track{display:block;margin:6px 0 4px}
+.dl small{display:block;color:var(--mut);font-size:13px;font-variant-numeric:tabular-nums}
+.dl small.bad{color:var(--terra)}
+.dl .acts{display:flex;gap:2px;margin:2px 0 0 -8px}
+.dl .acts .link{font-size:13px;padding:2px 8px}
+.panhead{display:flex;align-items:center;justify-content:space-between;margin:0 0 6px}
+.panhead h3{margin:0!important}
 </style>
 </head>
 <body>
@@ -146,6 +170,7 @@ button{background:none;border:0;cursor:pointer}
   <div class="addr"><span class="lock" id="lock"></span><input id="url" placeholder="Search or type a web address" spellcheck="false"></div>
   <div class="zoom"><button class="ib" id="zOut" title="Zoom out"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button><button class="zv" id="zVal" title="Reset zoom">100%</button><button class="ib" id="zIn" title="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button></div>
   <button class="ib" id="starBtn" title="Bookmark this page"><svg viewBox="0 0 24 24"><path d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1 6.2L12 17.4 6.5 20.3l1-6.2L3 9.7l6.2-.9z"/></svg></button>
+  <button class="ib" id="dlBtn" title="Downloads"><i class="ring" hidden></i><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
   <button class="ib" id="themeBtn" title="Switch light or dark"><svg viewBox="0 0 24 24" id="themeIco"></svg></button>
   <button class="ib" id="claudeBtn" title="Open a tab for Claude"><svg viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/></svg></button>
 </div>
@@ -160,6 +185,12 @@ button{background:none;border:0;cursor:pointer}
 </div>
 
 <aside class="panel" id="panel">
+  <div id="dlView" hidden>
+    <div class="panhead"><h3>Downloads</h3><button class="link" id="dlClear" title="Clear the list (the files stay where they are)">Clear list</button></div>
+    <div id="dlList"></div>
+    <button class="link" id="dlFolder">Open the Downloads folder</button>
+  </div>
+  <div id="setView">
   <h3>Settings</h3>
   <button class="link" id="defaultBtn">Make Lean Browser my default browser</button>
   <p class="note" id="defaultNote" hidden></p>
@@ -180,11 +211,12 @@ button{background:none;border:0;cursor:pointer}
   <p class="note">While this is on, programs on this computer can control the Claude tab. Turn it off when Claude is not working for you.</p>
   <div class="row"><span>Sleep unseen tabs after</span><select id="sleepSel"><option>2</option><option>5</option><option>10</option><option>30</option></select><small>min</small></div>
   <button class="restart" id="restartBtn">Restart to apply</button>
+  </div>
 </aside>
 
 <div class="menu" id="menu" hidden></div>
 
-<div class="status"><span id="stLeft"></span><span id="stRight"></span></div>
+<div class="status"><span id="stLeft"></span><span class="stdl" id="stDl" hidden></span><span id="stRight"></span></div>
 
 <script src="vendor/jszip.min.js"></script>
 <script src="vendor/epub.min.js"></script>
@@ -198,7 +230,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const COLS=['spruce','terra','dusk','ochre','olive','walnut','heather'];
 const ZS=[50,67,75,80,90,100,110,125,150,175,200];
 let S={groups:[{id:1,name:'Work',col:'spruce'},{id:2,name:'Personal',col:'dusk'}],tabs:[],active:null,zoom:{},books:[],next:1,curGroup:1,bmGroup:{}};
-const VERSION='1.9.0',RELEASES='https://api.github.com/repos/dgtallyinclined/lean-browser/releases/latest';
+const VERSION='1.10.0',RELEASES='https://api.github.com/repos/dgtallyinclined/lean-browser/releases/latest';
 let newer=null;
 let settings={tnr:true,claude:false,sleep_minutes:5,theme:'auto',merger:false,merger_dir:''},saved=null,bmQuery='',mergerState=null;
 const opened=new Set();
@@ -249,7 +281,7 @@ async function activate(label){
 
 async function closeTab(label){
   const i=S.tabs.findIndex(t=>t.label===label);if(i<0)return;
-  if(opened.has(label)){await invoke('close_tab',{label});opened.delete(label)}
+  if(opened.has(label)){if(dlTabs().has(label)){closeLater.add(label);if(S.active===label)await invoke('show_tab',{label:'none'})}else{await invoke('close_tab',{label});opened.delete(label)}}
   const gid=S.tabs[i].group,same=S.tabs.filter(t=>t.group===gid),j=same.findIndex(t=>t.label===label);
   S.tabs.splice(i,1);
   if(S.active===label){const n=same[j+1]||same[j-1];await activate(n?n.label:null)}else{render();persist()}
@@ -262,10 +294,12 @@ async function sleepTab(t){
 
 setInterval(()=>{
   const lim=settings.sleep_minutes*60000,now=Date.now();
-  S.tabs.forEach(t=>{if(t.label!==S.active&&t.kind!=='claude'&&!t.asleep&&now-t.seen>lim)sleepTab(t).then(render)});
+  S.tabs.forEach(t=>{if(t.label!==S.active&&t.kind!=='claude'&&!t.asleep&&!dlTabs().has(t.label)&&now-t.seen>lim)sleepTab(t).then(render)});
 },30000);
 
-function setPanel(o){panelOpen=o;$('panel').classList.toggle('open',o);invoke('set_panel',{open:o});if(o)renderPanel()}
+let panelMode='settings';
+function setPanel(o,mode='settings'){panelOpen=o;panelMode=mode;$('panel').classList.toggle('open',o);invoke('set_panel',{open:o});
+  $('dlView').hidden=mode!=='downloads';$('setView').hidden=mode==='downloads';if(o)renderPanel()}
 
 function render(){
   const a=act();
@@ -363,6 +397,7 @@ function renderStart(){
 }
 
 function renderPanel(){
+  if(panelMode==='downloads'){renderDownloads();return}
   $('searchSel').innerHTML=Object.entries(ENGINES).map(([k,e])=>`<option value="${k}" ${(S.search||'google')===k?'selected':''}>${e.name}</option>`).join('');
   invoke('is_default').then(d=>{$('defaultBtn').hidden=!!d;$('defaultNote').hidden=!d;if(d)$('defaultNote').textContent='Lean Browser is your default browser.'}).catch(()=>{});
   $('swTnr').classList.toggle('on',settings.tnr);
@@ -599,7 +634,8 @@ $('url').addEventListener('keydown',async e=>{
   else newTab(u);
 });
 $('url').addEventListener('focus',()=>setTimeout(()=>$('url').select(),0));
-$('menuBtn').onclick=()=>setPanel(!panelOpen);
+$('menuBtn').onclick=()=>setPanel(!(panelOpen&&panelMode==='settings'));
+$('dlBtn').onclick=()=>setPanel(!(panelOpen&&panelMode==='downloads'),'downloads');
 $('backBtn').onclick=()=>S.active&&invoke('nav',{label:S.active,action:'back'});
 $('fwdBtn').onclick=()=>S.active&&invoke('nav',{label:S.active,action:'forward'});
 $('reloadBtn').onclick=()=>S.active&&invoke('nav',{label:S.active,action:'reload'});
@@ -725,6 +761,72 @@ async function openArg(x){
   if(/\.html?$/i.test(x))return newTab(await invoke('file_url',{path:x}),{group:act()?act().group:curGroup()});
   openFile(x);
 }
+// ---- Downloads. Rust reports each download (at most four times a second); speed and time left are worked out here.
+const live=new Map(),closeLater=new Set();let dlFlash=null,dlFlashT;
+function dlTabs(){return new Set([...live.values()].map(d=>d.tab))}
+const dlName=p=>String(p||'').split(/[\\/]/).pop()||'download';
+function size(b){if(!(b>=0))return '';const u=['bytes','KB','MB','GB'];let i=0;while(b>=1024&&i<3){b/=1024;i++}return (i?b.toFixed(b<10?1:0):b)+' '+u[i]}
+function left(s){s=Math.round(s);if(!isFinite(s)||s<0)return '';if(s<60)return s+' s left';const m=Math.round(s/60);if(m<60)return m+' min left';return Math.floor(m/60)+' h '+(m%60)+' min left'}
+function dlLine(d){
+  if(d.state==='progress'){const pct=d.total>0?Math.floor(d.received*100/d.total):null;
+    return [pct!==null?pct+'%':size(d.received),d.speed?size(d.speed)+'/s':'',pct!==null&&d.speed?left((d.total-d.received)/d.speed):''].filter(Boolean).join(' · ')}
+  return {done:size(d.total>0?d.total:d.received)+' · '+new Date(d.when).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),
+    cancelled:'Cancelled',failed:'Did not finish'}[d.state]||'';
+}
+const bar=d=>`<span class="track ${d.total>0?'':'unk'}" style="--p:${d.total>0?d.received*100/d.total:0}%"><i></i></span>`;
+function renderDownloads(){
+  if(!panelOpen||panelMode!=='downloads')return;
+  const items=[...live.values()].reverse().concat(S.dl||[]);
+  $('dlList').innerHTML=items.length?items.map(d=>`<div class="dl"><div class="nm"><span title="${esc(d.path)}">${esc(dlName(d.path))}</span>${d.state!=='progress'?`<button class="del" data-dldel="${esc(d.k)}" title="Remove from the list">&times;</button>`:''}</div>
+    ${d.state==='progress'?bar(d):''}<small class="${d.state==='failed'?'bad':''}">${esc(dlLine(d))}</small>
+    <div class="acts">${d.state==='progress'?`<button class="link" data-dlcancel="${d.id}">Cancel</button>`:d.state==='done'?`<button class="link" data-dlopen="${esc(d.k)}">Open</button><button class="link" data-dlshow="${esc(d.k)}">Show in folder</button>`:''}</div></div>`).join('')
+    :'<p class="empty">Nothing downloaded yet.</p>';
+  $('dlClear').hidden=!(S.dl||[]).length;
+}
+function renderDlBar(){
+  const ds=[...live.values()],btn=$('dlBtn'),ring=btn.querySelector('.ring'),el=$('stDl');
+  btn.classList.toggle('busy',ds.length>0);
+  if(ds.length){
+    const known=ds.every(d=>d.total>0),tot=ds.reduce((a,d)=>a+Math.max(d.total,0),0),got=ds.reduce((a,d)=>a+d.received,0);
+    ring.hidden=!known;btn.style.setProperty('--p',known?got*100/tot:0);
+    const d=ds[ds.length-1];
+    btn.title=ds.length+' download'+(ds.length>1?'s':'')+' in progress';
+    el.innerHTML=`<b title="${esc(d.path)}">${esc(dlName(d.path))}</b>${bar(d)}<span>${esc(dlLine(d))}${ds.length>1?' · '+(ds.length-1)+' more':''}</span><button class="link" data-dlcancel="${d.id}">Cancel</button>`;
+    el.hidden=false;
+  }else if(dlFlash){
+    ring.hidden=true;btn.title='Downloads';
+    const d=dlFlash;
+    el.innerHTML=d.state==='done'?`<b title="${esc(d.path)}">${esc(dlName(d.path))}</b><span>downloaded</span><button class="link" data-dlopen="${esc(d.k)}">Open</button><button class="link" data-dlshow="${esc(d.k)}">Show in folder</button>`
+      :`<b>${esc(dlName(d.path))}</b><span>${d.state==='cancelled'?'cancelled':'did not finish'}</span>`;
+    el.hidden=false;
+  }else{ring.hidden=true;btn.title='Downloads';el.hidden=true}
+}
+listen('download',({payload:p})=>{
+  const now=Date.now();let d=live.get(p.id);
+  if(!d){d={...p,k:now+'-'+p.id,t0:now,lt:now,lb:0,speed:0};live.set(p.id,d)}
+  const dt=(now-d.lt)/1000;
+  if(dt>=0.2){const inst=(p.received-d.lb)/dt;d.speed=d.speed?d.speed*0.7+inst*0.3:inst;d.lt=now;d.lb=p.received}
+  Object.assign(d,{path:p.path,received:p.received,total:p.total,state:p.state});
+  if(p.state!=='progress'){
+    live.delete(p.id);
+    const rec={k:d.k,path:d.path,url:d.url,state:d.state,total:d.state==='done'?(d.total>0?d.total:d.received):d.total,received:d.received,when:now};
+    S.dl=[rec,...(S.dl||[])].slice(0,30);persist();
+    dlFlash=rec;clearTimeout(dlFlashT);dlFlashT=setTimeout(()=>{dlFlash=null;renderDlBar()},10000);
+    if(closeLater.has(d.tab)&&!dlTabs().has(d.tab)){closeLater.delete(d.tab);invoke('close_tab',{label:d.tab});opened.delete(d.tab)}
+  }
+  renderDlBar();renderDownloads();
+});
+const dlRec=k=>(S.dl||[]).find(d=>d.k===k);
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-dlcancel],[data-dlopen],[data-dlshow],[data-dldel]');if(!b)return;
+  if(b.dataset.dlcancel)invoke('cancel_download',{id:+b.dataset.dlcancel});
+  const r=dlRec(b.dataset.dlopen||b.dataset.dlshow||'');
+  if(r)invoke('open_download',{path:r.path,folder:!!b.dataset.dlshow}).catch(err=>status(String(err)));
+  if(b.dataset.dldel){S.dl=(S.dl||[]).filter(d=>d.k!==b.dataset.dldel);persist();renderDownloads()}
+});
+$('dlClear').onclick=()=>{S.dl=[];persist();renderDownloads()};
+$('dlFolder').onclick=()=>invoke('open_downloads_folder').catch(err=>status(String(err)));
+
 listen('open-file',({payload})=>openArg(payload));
 $('defaultBtn').onclick=async()=>{
   try{await invoke('make_default');$('defaultNote').hidden=false;$('defaultNote').textContent='Windows Settings is open. Click "Set default" at the top of the Lean Browser page.'}
