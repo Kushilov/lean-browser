@@ -8,7 +8,7 @@ It runs on the WebView2 engine that is already part of Windows 10 and 11, so the
 
 ## Download and install
 
-1. Go to the [latest release](https://github.com/Kushilov/lean-browser/releases/latest).
+1. Go to the [latest release](../../releases/latest).
 2. Under **Assets**, click the file whose name ends in **x64-setup.exe**. Your browser downloads it.
 3. Open the downloaded file (double-click it in your Downloads folder).
 4. Windows may show a blue box saying **"Windows protected your PC"**. This appears for apps from small makers that have not bought a code-signing certificate; it is not a virus warning. Click **More info**, then **Run anyway**.
@@ -52,7 +52,7 @@ Use the **Issues** tab at the top of this page to report a problem or suggest a 
 
 ## Also by the maker
 
-**[System Sentry](https://github.com/Kushilov/systemsentry)** – battery levels for your mouse, keyboard and headphones, and PC clean-up, in the Windows 11 tray.
+**[System Sentry](https://github.com/dgtallyinclined/systemsentry)** – battery levels for your mouse, keyboard and headphones, and PC clean-up, in the Windows 11 tray.
 
 ## Licence
 
