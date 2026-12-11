@@ -1,4 +1,4 @@
-// Lean Browser: a thin shell on Windows WebView2.
+// Browser: a thin shell on Windows WebView2.
 // One window. The "chrome" webview draws the bar, tabs, side panel and status line;
 // every tab is its own child webview placed over the content area.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -42,7 +42,7 @@ struct Ui {
 }
 
 /// The first web address, or PDF, EPUB or web page file, on a command line
-/// (how Windows hands us a link when Lean Browser is the default browser, or a file from File Explorer).
+/// (how Windows hands us a link when Browser is the default browser, or a file from File Explorer).
 fn doc_arg(argv: &[String]) -> Option<String> {
     argv.iter().skip(1).find(|a| {
         let l = a.to_lowercase();
@@ -51,10 +51,10 @@ fn doc_arg(argv: &[String]) -> Option<String> {
     }).cloned()
 }
 
-const REG_APP: &str = "Lean Browser";
-const REG_KEY: &str = r"Software\Clients\StartMenuInternet\LeanBrowser";
+const REG_APP: &str = "Browser";
+const REG_KEY: &str = r"Software\Clients\StartMenuInternet\KushilovBrowser";
 
-/// Registers Lean Browser with Windows as a web browser (for this user only), then opens
+/// Registers Browser with Windows as a web browser (for this user only), then opens
 /// its page in Settings > Default apps, where Windows lets only the user make it the default.
 #[tauri::command]
 fn make_default() -> Result<(), String> {
@@ -66,10 +66,10 @@ fn make_default() -> Result<(), String> {
         let icon = format!("{exe},0");
         let cu = RegKey::predef(HKEY_CURRENT_USER);
         let e = |r: std::io::Result<()>| r.map_err(|e| e.to_string());
-        for (prog, what) in [("LeanBrowserURL", "Lean Browser link"), ("LeanBrowserHTML", "Lean Browser web page")] {
+        for (prog, what) in [("KushilovBrowserURL", "Browser link"), ("KushilovBrowserHTML", "Browser web page")] {
             let (k, _) = cu.create_subkey(format!(r"Software\Classes\{prog}")).map_err(|e| e.to_string())?;
             e(k.set_value("", &what))?;
-            if prog == "LeanBrowserURL" { e(k.set_value("URL Protocol", &""))?; }
+            if prog == "KushilovBrowserURL" { e(k.set_value("URL Protocol", &""))?; }
             e(cu.create_subkey(format!(r"Software\Classes\{prog}\DefaultIcon")).map_err(|e| e.to_string())?.0.set_value("", &icon))?;
             e(cu.create_subkey(format!(r"Software\Classes\{prog}\shell\open\command")).map_err(|e| e.to_string())?.0.set_value("", &open))?;
         }
@@ -82,22 +82,22 @@ fn make_default() -> Result<(), String> {
         e(cap.set_value("ApplicationDescription", &"A light, quiet browser"))?;
         e(cap.set_value("ApplicationIcon", &icon))?;
         let (urls, _) = cap.create_subkey("URLAssociations").map_err(|e| e.to_string())?;
-        e(urls.set_value("http", &"LeanBrowserURL"))?;
-        e(urls.set_value("https", &"LeanBrowserURL"))?;
+        e(urls.set_value("http", &"KushilovBrowserURL"))?;
+        e(urls.set_value("https", &"KushilovBrowserURL"))?;
         let (files, _) = cap.create_subkey("FileAssociations").map_err(|e| e.to_string())?;
-        e(files.set_value(".htm", &"LeanBrowserHTML"))?;
-        e(files.set_value(".html", &"LeanBrowserHTML"))?;
+        e(files.set_value(".htm", &"KushilovBrowserHTML"))?;
+        e(files.set_value(".html", &"KushilovBrowserHTML"))?;
         let (reg, _) = cu.create_subkey(r"Software\RegisteredApplications").map_err(|e| e.to_string())?;
         e(reg.set_value(REG_APP, &format!(r"{REG_KEY}\Capabilities")))?;
         std::process::Command::new("explorer.exe")
-            .arg("ms-settings:defaultapps?registeredAppUser=Lean%20Browser")
+            .arg("ms-settings:defaultapps?registeredAppUser=Browser")
             .spawn()
             .map_err(|e| e.to_string())?;
     }
     Ok(())
 }
 
-/// True when Windows opens https links with Lean Browser.
+/// True when Windows opens https links with Browser.
 #[tauri::command]
 fn is_default() -> bool {
     #[cfg(windows)]
@@ -106,7 +106,7 @@ fn is_default() -> bool {
         let k = RegKey::predef(HKEY_CURRENT_USER)
             .open_subkey(r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice");
         if let Ok(k) = k {
-            return k.get_value::<String, _>("ProgId").map(|p| p == "LeanBrowserURL").unwrap_or(false);
+            return k.get_value::<String, _>("ProgId").map(|p| p == "KushilovBrowserURL").unwrap_or(false);
         }
     }
     false
@@ -438,7 +438,7 @@ fn page_script(tnr: bool) -> String {
         );
     }
     format!(
-        "(()=>{{const css={css:?};const add=()=>{{if(document.getElementById('__lean_css'))return;const s=document.createElement('style');s.id='__lean_css';s.textContent=css;(document.head||document.documentElement).appendChild(s)}};if(document.documentElement)add();document.addEventListener('DOMContentLoaded',add);}})();"
+        "(()=>{{const css={css:?};const add=()=>{{if(document.getElementById('__browser_css'))return;const s=document.createElement('style');s.id='__browser_css';s.textContent=css;(document.head||document.documentElement).appendChild(s)}};if(document.documentElement)add();document.addEventListener('DOMContentLoaded',add);}})();"
     )
 }
 
@@ -674,9 +674,9 @@ async fn pick_bookmarks_file(app: AppHandle) -> Result<Option<String>, String> {
 }
 
 // ---- Bookmarks Merger, built in.
-// Lean Browser starts the Merger's background service itself (hidden, no console window),
-// shows its dashboard as a tab and takes part in the sync as "Lean Browser".
-// The service keeps running after Lean Browser closes, so Chrome, Edge and Brave stay in sync.
+// Browser starts the Merger's background service itself (hidden, no console window),
+// shows its dashboard as a tab and takes part in the sync as "Browser".
+// The service keeps running after Browser closes, so Chrome, Edge and Brave stay in sync.
 const MERGER: &str = "127.0.0.1:47615";
 
 // Done here rather than in the page because WebView2 blocks pages from calling local addresses.
@@ -704,17 +704,17 @@ fn merger_http(path: &str, origin: &str, body: &str) -> Result<String, String> {
     Ok(rest.to_string())
 }
 
-// Lean Browser's built-in connector (the Merger's own sync code, running in the browser bar).
+// Browser's built-in connector (the Merger's own sync code, running in the browser bar).
 #[tauri::command]
 async fn merger_post(body: String) -> Result<String, String> {
     merger_http("/api/sync", "http://tauri.localhost", &body)
 }
 
-// The "Allow" click for Lean Browser, made from the Settings panel instead of the dashboard.
-// Only this one dashboard action is reachable from Lean Browser's own screens; web pages cannot call it.
+// The "Allow" click for Browser, made from the Settings panel instead of the dashboard.
+// Only this one dashboard action is reachable from Browser's own screens; web pages cannot call it.
 #[tauri::command]
 async fn merger_allow() -> Result<String, String> {
-    merger_http("/api/approve_connector", "http://127.0.0.1:47615", r#"{"browser":"Lean Browser"}"#)
+    merger_http("/api/approve_connector", "http://127.0.0.1:47615", r#"{"browser":"Browser"}"#)
 }
 
 fn merger_running() -> bool {
@@ -803,7 +803,7 @@ async fn merger_start(app: AppHandle) -> MergerStart {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        // no window | detached | own process group: it outlives Lean Browser
+        // no window | detached | own process group: it outlives Browser
         cmd.creation_flags(0x0800_0000 | 0x0000_0008 | 0x0000_0200);
     }
     if cmd.spawn().is_err() {
@@ -873,7 +873,7 @@ fn main() {
             let args = browser_args(&settings);
             app.manage(Mutex::new(Ui { panel_open: false, active: None, settings, args: args.clone(), launch: doc_arg(&std::env::args().collect::<Vec<_>>()) }));
             let win = WindowBuilder::new(app, "main")
-                .title("Lean Browser")
+                .title("Browser")
                 .inner_size(1280.0, 820.0)
                 .min_inner_size(520.0, 400.0)
                 .maximized(true)
@@ -897,5 +897,5 @@ fn main() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("Lean Browser failed to start");
+        .expect("Browser failed to start");
 }

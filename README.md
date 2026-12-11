@@ -1,10 +1,10 @@
-# Lean Browser
+# Browser
 
 A small, quiet web browser for Windows. Free, no account, no ads.
 
 It runs on the WebView2 engine that is already part of Windows 10 and 11, so the app itself is only a few megabytes and tabs you are not using go to sleep.
 
-![Lean Browser, light theme](docs/screenshot-light.png)
+![Browser, light theme](docs/screenshot-light.png)
 
 ## Download and install
 
@@ -12,13 +12,17 @@ It runs on the WebView2 engine that is already part of Windows 10 and 11, so the
 2. Under **Assets**, click the file whose name ends in **x64-setup.exe**. Your browser downloads it.
 3. Open the downloaded file (double-click it in your Downloads folder).
 4. Windows may show a blue box saying **"Windows protected your PC"**. This appears for apps from small makers that have not bought a code-signing certificate; it is not a virus warning. Click **More info**, then **Run anyway**.
-5. Lean Browser installs for your Windows account only (no administrator password needed) and opens. It also adds itself to the Start menu.
+5. Browser installs for your Windows account only (no administrator password needed) and opens. It also adds itself to the Start menu.
 
-To update: when a newer version is out, a link appears at the bottom right of Lean Browser. Click it, download the new setup file and run it. Your bookmarks and settings stay.
+To update: when a newer version is out, a link appears at the bottom right of Browser. Click it, download the new setup file and run it. Your bookmarks and settings stay.
 
-To uninstall: Windows **Settings** > **Apps** > **Installed apps** > **Lean Browser** > **Uninstall**.
+To uninstall: Windows **Settings** > **Apps** > **Installed apps** > **Browser** > **Uninstall**.
 
 Needs Windows 10 or 11, 64-bit. WebView2 is already on every up-to-date Windows 10 and 11 PC.
+
+## Formerly Lean Browser
+
+Browser was called Lean Browser up to version 1.10. Version 2.0 is the same app with the new name. Install it over the top: your bookmarks, groups, settings and website sign-ins carry straight over. Then remove the old "Lean Browser" entry from Windows **Settings** > **Apps** > **Installed apps**, leaving **"Delete the application data"** unticked (Browser uses that data).
 
 ## What it does
 
@@ -31,13 +35,13 @@ Needs Windows 10 or 11, 64-bit. WebView2 is already on every up-to-date Windows 
 - **Light and dark**, or follow Windows.
 - **Zoom per site**, search engine of your choice (Google by default), and an option to show websites in Times New Roman.
 - **Saves passwords and form details** if you allow it, encrypted with your Windows account (the same way Edge does).
-- Can be your default browser (Settings > **Make Lean Browser my default browser**).
+- Can be your default browser (Settings > **Make Browser my default browser**).
 
-![Lean Browser, dark theme with bookmark folders](docs/screenshot-dark.png)
+![Browser, dark theme with bookmark folders](docs/screenshot-dark.png)
 
 ## Privacy
 
-- Lean Browser has no account and sends nothing about you to its maker.
+- Browser has no account and sends nothing about you to its maker.
 - Once a day it asks GitHub whether a newer version exists. Nothing else is sent.
 - Bookmark icons are fetched from DuckDuckGo's icon service.
 - Your bookmarks, groups and settings stay on your PC in `%APPDATA%\uk.kushilov.leanbrowser`. Website data (sign-ins, cookies) is stored next to it.

@@ -2,7 +2,7 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<title>Lean Browser</title>
+<title>Browser</title>
 <style>
 :root{color-scheme:light dark;
 --bg:light-dark(#f8f5f0,#24211d);--bar:light-dark(#efebe4,#1d1b18);--ink:light-dark(#2f2a25,#ece6dd);--mut:light-dark(#6f665c,#a89e91);
@@ -192,7 +192,7 @@ button{background:none;border:0;cursor:pointer}
   </div>
   <div id="setView">
   <h3>Settings</h3>
-  <button class="link" id="defaultBtn">Make Lean Browser my default browser</button>
+  <button class="link" id="defaultBtn">Make Browser my default browser</button>
   <p class="note" id="defaultNote" hidden></p>
   <div class="row"><span>Search with</span><select id="searchSel"></select></div>
   <div class="row"><span>Appearance</span><select id="themeSel"><option value="auto">Match Windows</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
@@ -230,7 +230,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const COLS=['spruce','terra','dusk','ochre','olive','walnut','heather'];
 const ZS=[50,67,75,80,90,100,110,125,150,175,200];
 let S={groups:[{id:1,name:'Work',col:'spruce'},{id:2,name:'Personal',col:'dusk'}],tabs:[],active:null,zoom:{},books:[],next:1,curGroup:1,bmGroup:{}};
-const VERSION='1.10.0',RELEASES='https://api.github.com/repos/dgtallyinclined/lean-browser/releases/latest';
+const VERSION='2.0.0',RELEASES='https://api.github.com/repos/dgtallyinclined/browser/releases/latest';
 let newer=null;
 let settings={tnr:true,claude:false,sleep_minutes:5,theme:'auto',merger:false,merger_dir:''},saved=null,bmQuery='',mergerState=null;
 const opened=new Set();
@@ -399,7 +399,7 @@ function renderStart(){
 function renderPanel(){
   if(panelMode==='downloads'){renderDownloads();return}
   $('searchSel').innerHTML=Object.entries(ENGINES).map(([k,e])=>`<option value="${k}" ${(S.search||'google')===k?'selected':''}>${e.name}</option>`).join('');
-  invoke('is_default').then(d=>{$('defaultBtn').hidden=!!d;$('defaultNote').hidden=!d;if(d)$('defaultNote').textContent='Lean Browser is your default browser.'}).catch(()=>{});
+  invoke('is_default').then(d=>{$('defaultBtn').hidden=!!d;$('defaultNote').hidden=!d;if(d)$('defaultNote').textContent='Browser is your default browser.'}).catch(()=>{});
   $('swTnr').classList.toggle('on',settings.tnr);
   $('swClaude').classList.toggle('on',settings.claude);
   $('sleepSel').value=String(settings.sleep_minutes);
@@ -691,14 +691,14 @@ $('impFile').onclick=async()=>{
   addBookmarks(out,'the file');
 };
 // ---- Bookmark sync (Bookmarks Merger, built in).
-// Lean Browser starts the Merger's service itself, shows its dashboard as a tab and syncs as one more browser,
+// Browser starts the Merger's service itself, shows its dashboard as a tab and syncs as one more browser,
 // using the Merger's own connector code. Its safety stops (first sync, mass deletions) stay in the dashboard.
 const MERGER_URL='http://127.0.0.1:47615/';
 const MERGER_TEXT={offline:'Bookmark sync is stopped.',starting:'Starting bookmark sync...',
-  nofolder:'Lean Browser cannot find the Bookmarks Merger folder. Click "Choose folder" below.',
+  nofolder:'Browser cannot find the Bookmarks Merger folder. Click "Choose folder" below.',
   nopython:'Bookmark sync needs Python, which is not installed on this computer.',
   failed:'Bookmark sync did not start. Open the sync dashboard to see why.',
-  pending_approval:'One step left: click "Allow Lean Browser" below.',
+  pending_approval:'One step left: click "Allow Browser" below.',
   waiting_for_master:'Connected. In the sync dashboard, click Create master list.',
   awaiting_approval:'Changes are ready. Approve them in the sync dashboard.',
   held:'Paused: many bookmarks disappeared here. Decide in the sync dashboard.',
@@ -708,8 +708,8 @@ function mergerText(){if(!mergerState)return 'Checking...';const t=MERGER_TEXT[m
 function renderMerger(){
   const on=!!settings.merger,st=mergerState&&mergerState.status;
   $('swMerger').classList.toggle('on',on);
-  $('mergerNote').textContent=on?mergerText():'Uses Bookmarks Merger on this computer. Lean Browser starts it for you.';
-  const act={offline:'Start bookmark sync',failed:'Try again',pending_approval:'Allow Lean Browser',nofolder:'Choose folder'}[st];
+  $('mergerNote').textContent=on?mergerText():'Uses Bookmarks Merger on this computer. Browser starts it for you.';
+  const act={offline:'Start bookmark sync',failed:'Try again',pending_approval:'Allow Browser',nofolder:'Choose folder'}[st];
   $('mergerAct').hidden=!(on&&act);if(act)$('mergerAct').textContent=act;
   $('mergerDash').hidden=!on;
   $('mergerDir').hidden=!on;
@@ -720,7 +720,7 @@ function renderMerger(){
 BMC.post=async body=>JSON.parse(await invoke('merger_post',{body:JSON.stringify(body)}));
 let syncing=false,syncSoon=null;
 function mergerShow(status){mergerState={status,at:Date.now()};if(panelOpen)renderPanel();renderMergerDot()}
-// Start the service if it is not running. Done when Lean Browser opens, when sync is switched on
+// Start the service if it is not running. Done when Browser opens, when sync is switched on
 // and on request, but not every minute: a Stop in the dashboard is respected until you start it again.
 async function mergerStart(){
   mergerShow('starting');
@@ -730,7 +730,7 @@ async function mergerStart(){
 }
 async function mergerCycle(){
   if(!settings.merger||syncing)return;syncing=true;
-  try{const r=await BMC.cycle(BM.api,'Lean Browser',{onApplying:v=>BM.setSilent(v)});mergerState={status:r.status,at:Date.now()};if(r.status==='applied'||r.status==='partial'){render();persist()}}
+  try{const r=await BMC.cycle(BM.api,'Browser',{onApplying:v=>BM.setSilent(v)});mergerState={status:r.status,at:Date.now()};if(r.status==='applied'||r.status==='partial'){render();persist()}}
   catch(e){mergerState={status:'offline',at:Date.now()}}
   finally{syncing=false;BM.setSilent(false);if(panelOpen)renderPanel();renderMergerDot()}
 }
@@ -829,8 +829,8 @@ $('dlFolder').onclick=()=>invoke('open_downloads_folder').catch(err=>status(Stri
 
 listen('open-file',({payload})=>openArg(payload));
 $('defaultBtn').onclick=async()=>{
-  try{await invoke('make_default');$('defaultNote').hidden=false;$('defaultNote').textContent='Windows Settings is open. Click "Set default" at the top of the Lean Browser page.'}
-  catch(e){status('Could not register Lean Browser: '+e)}
+  try{await invoke('make_default');$('defaultNote').hidden=false;$('defaultNote').textContent='Windows Settings is open. Click "Set default" at the top of the Browser page.'}
+  catch(e){status('Could not register Browser: '+e)}
 };
 addEventListener('focus',()=>{if(panelOpen)renderPanel()});
 

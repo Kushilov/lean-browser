@@ -1,5 +1,5 @@
 "use strict";
-// Lean Browser bookmark store.
+// Browser bookmark store.
 // Bookmarks are a tree with two roots, like Chrome: the bookmarks bar and "Other bookmarks".
 // BM.api mimics the parts of chrome.bookmarks that the Bookmarks Merger connector (sync.js) uses,
 // so the connector code runs here unchanged.
