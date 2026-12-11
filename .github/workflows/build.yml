@@ -28,7 +28,7 @@ jobs:
       - if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: lean-browser-test-installer
+          name: browser-test-installer
           path: src-tauri/target/release/bundle/nsis/*-setup.exe
           retention-days: 14
       - if: github.event_name != 'pull_request'
@@ -37,7 +37,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: v__VERSION__
-          releaseName: Lean Browser v__VERSION__
+          releaseName: Browser v__VERSION__
           releaseBody: Download the file ending in setup.exe below, then double-click it.
           releaseDraft: false
           prerelease: false
