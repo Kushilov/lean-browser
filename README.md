@@ -57,7 +57,7 @@ Use the **Issues** tab at the top of this page to report a problem or suggest a 
 
 ## Also by the maker
 
-**[System Sentry](https://github.com/dgtallyinclined/systemsentry)** – battery levels for your mouse, keyboard and headphones, and PC clean-up, in the Windows 11 tray.
+**[Manager](https://github.com/dgtallyinclined/manager)** (formerly System Sentry) – battery levels for your mouse, keyboard and headphones, and PC clean-up, in the Windows 11 tray.
 
 ## Licence
 
